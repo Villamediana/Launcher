@@ -237,8 +237,10 @@ private fun Pill(
         when {
             ear.listening -> {
                 Spacer(Modifier.width(14.dp))
-                Waves(level = ear.level, color = paper, modifier = Modifier.width(150.dp).height(28.dp))
-                Spacer(Modifier.width(14.dp))
+                Waves(level = ear.level, color = paper, modifier = Modifier.width(132.dp).height(28.dp))
+                Spacer(Modifier.width(8.dp))
+                // Sends now; without it, a pause after speaking also sends.
+                RoundButton(Icons.Rounded.ArrowUpward, stringResource(R.string.assist_send), ink, paper, onStopTalking)
             }
             ear.transcribing || working != null -> {
                 Spacer(Modifier.width(14.dp))

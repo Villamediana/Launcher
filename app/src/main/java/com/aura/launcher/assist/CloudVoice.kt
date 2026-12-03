@@ -89,30 +89,21 @@ class CloudVoice(
         watch = scope.launch { watchVoice(onSpeech) }
     }
 
-    /** The waves, and the end of a hands-free question: a pause after speaking. */
+    /** The waves, and the end of a hands-free question: a pause after speaking (see [EndOfSpeech]). */
     private suspend fun watchVoice(onSpeech: () -> Unit) {
-        val started = System.currentTimeMillis()
-        var spokeAt = 0L
-        var quietSince = 0L
+        val ear = EndOfSpeech(System.currentTimeMillis())
         while (scope.isActive && _listening.value) {
             delay(SAMPLE_MS)
             val amp = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
             val db = if (amp > 0) 20 * log10(amp / 32_767.0) else -90.0
             val level = ((db + 50) / 44).toFloat().coerceIn(0f, 1f)
             _level.value = level
-            val now = System.currentTimeMillis()
-            if (level >= SPEECH_LEVEL) {
-                if (spokeAt == 0L) onSpeech()
-                spokeAt = now
-                quietSince = 0L
-            } else if (quietSince == 0L) {
-                quietSince = now
-            }
-            if (held) continue
-            when {
-                spokeAt == 0L && now - started > NOTHING_SAID_MS -> { stop(); onNothing(); return }
-                spokeAt != 0L && quietSince != 0L && now - quietSince > END_SILENCE_MS -> { finish(); return }
-                now - started > MAX_MS -> { finish(); return }
+            when (ear.add(level, System.currentTimeMillis())) {
+                EndOfSpeech.Verdict.SPEECH_STARTED -> onSpeech()
+                EndOfSpeech.Verdict.LISTENING -> Unit
+                // Held down (walkie-talkie), only letting go ends it.
+                EndOfSpeech.Verdict.ENDED, EndOfSpeech.Verdict.TOO_LONG -> if (!held) { finish(); return }
+                EndOfSpeech.Verdict.NOTHING_SAID -> if (!held) { stop(); onNothing(); return }
             }
         }
     }
@@ -164,10 +155,6 @@ class CloudVoice(
     private companion object {
         const val TAG = "CloudVoice"
         const val SAMPLE_MS = 60L
-        const val SPEECH_LEVEL = 0.35f
-        const val END_SILENCE_MS = 1_300L
-        const val NOTHING_SAID_MS = 7_000L
-        const val MAX_MS = 90_000L
         const val MIN_BYTES = 1_500L
     }
 }

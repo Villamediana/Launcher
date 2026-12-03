@@ -118,6 +118,23 @@ class AssistActivity : ComponentActivity(), AssistHost {
         finish()
     }
 
+    /**
+     * Most phones never tell an app that the assistant button was let go
+     * (the power key stays with the system). The few that pass the key on —
+     * a headset button, a dedicated assistant key — get walkie-talkie: let
+     * go, and what was said is sent.
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val assistKey = event.keyCode == android.view.KeyEvent.KEYCODE_ASSIST ||
+            event.keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST ||
+            event.keyCode == android.view.KeyEvent.KEYCODE_HEADSETHOOK
+        if (assistKey && event.action == android.view.KeyEvent.ACTION_UP && voice.listening.value) {
+            voice.finish()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun close() = finish()
 
     override fun onStop() {
