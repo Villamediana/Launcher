@@ -33,7 +33,7 @@ class LiveFoundryProbe {
         assumeTrue(key != null && url != null)
         val app: AuraApp = ApplicationProvider.getApplicationContext()
         val called = mutableListOf<String>()
-        val tools = PhoneTools.all(app).map { real ->
+        val tools = (PhoneTools.all(app) + ScreenTool(app)).map { real ->
             object : AssistTool {
                 override val name = real.name
                 override val definition = real.definition
@@ -56,6 +56,9 @@ class LiveFoundryProbe {
             "põe um timer de 5 minutos pro arroz",
             "o que eu tenho hoje na agenda?",
             "quanto é 17 vezes 23?",
+            "compartilha no whatsapp o texto: bom dia!",
+            "manda uma mensagem pro João no WhatsApp dizendo que eu chego às 8",
+            "abre o youtube e procura receita de bolo de cenoura",
         )) {
             called.clear()
             val a = Assistant(
@@ -70,5 +73,24 @@ class LiveFoundryProbe {
             println("PROBE «$said» → calls=$called answer=${t.answer.take(120).replace("\n", " ")} error=${t.error}")
         }
         println("PROBE usage=" + usage.joinToString { "in ${it.input}/cached ${it.cached}/write ${it.cacheWrite}/out ${it.output}" })
+    }
+
+    /** One step of the screen agent on a fake WhatsApp chat list. */
+    @Test fun screenAgentStep() {
+        assumeTrue(key != null && url != null)
+        val screen = com.aura.launcher.control.Screen(
+            "WhatsApp", "com.whatsapp", com.aura.launcher.control.FakeScreens.chats(), false, 1080, 2400,
+        )
+        val client = FoundryClient({ url!! }, { key })
+        repeat(2) {
+            val body = Foundry.body(
+                AiConfig(url!!, true, model, model), com.aura.launcher.control.ScreenAgent.PROMPT,
+                listOf(com.aura.launcher.control.ScreenAgent.turn("manda pro João que eu chego às 8", listOf("1. open_app name=WhatsApp → ok"), screen, 2, null)),
+                com.aura.launcher.control.ScreenAgent.TOOLS, 700, "launcher-screen",
+            )
+            val reply = runBlocking { client.respond(body) }
+            println("PROBE screen → " + reply.calls.joinToString { "${it.str("name")}${it.str("arguments")}" } +
+                " usage in ${reply.usage.input}/cached ${reply.usage.cached}/out ${reply.usage.output}")
+        }
     }
 }

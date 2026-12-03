@@ -70,7 +70,8 @@ object PhoneTools {
         override val name = "open_app"
         override val final = true
         override val definition = Foundry.function(
-            name, "Open an installed app by its name (fuzzy: 'zap' finds WhatsApp).",
+            name, "Open an installed app by its name (fuzzy: 'zap' finds WhatsApp). Only for opening it: " +
+                "when the person also wants something done inside the app (search, play, write), use control_screen instead.",
             props("name" to str("The app's name as the person said it")), listOf("name"),
         )
         override fun label(args: JsonObject, res: Resources) =
@@ -222,7 +223,8 @@ object PhoneTools {
         override val name = "send_text"
         override val final = true
         override val definition = Foundry.function(
-            name, "Hand a text to a messaging app's share screen (WhatsApp, Telegram, e-mail…); the person picks the chat and sends.",
+            name, "Hand a text to a messaging app's share screen (WhatsApp, Telegram, e-mail…) so the person picks the chat and sends. " +
+                "When the person names who should get it, prefer control_screen, which sends it to that chat.",
             props("app" to str("App name"), "text" to str("The text")), listOf("app", "text"),
         )
         override fun label(args: JsonObject, res: Resources) = res.getString(R.string.tool_send_text, args.s("app").orEmpty())

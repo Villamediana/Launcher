@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- The assistant listens only while its pill is open. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Granted only from a computer (adb). Lets screen control switch its
+         accessibility service on for a task and off after it, so banks never
+         find it on. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
     <!--
@@ -122,6 +127,23 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!--
+          Screen control for the assistant: reads other apps' screens as a
+          list and acts on them, only while a task runs (see ScreenSwitch).
+        -->
+        <service
+            android:name=".control.ScreenService"
+            android:exported="true"
+            android:label="@string/screen_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/screen_service" />
+        </service>
 
     </application>
 </manifest>

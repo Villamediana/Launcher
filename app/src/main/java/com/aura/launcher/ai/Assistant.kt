@@ -81,6 +81,7 @@ interface AssistTool {
 object AssistToolbox {
     fun all(app: AuraApp): List<AssistTool> = buildList {
         addAll(PhoneTools.all(app))
+        add(ScreenTool(app))
     }
 }
 
