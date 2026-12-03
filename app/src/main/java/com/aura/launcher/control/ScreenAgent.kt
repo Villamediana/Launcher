@@ -9,6 +9,8 @@ import com.aura.launcher.ai.str
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,9 +54,13 @@ object ScreenAgent {
 
     /** Starts a task; the assistant's window has already stepped aside. */
     fun start(app: AuraApp, task: String) {
-        job?.cancel()
+        val previous = job
         offLater?.cancel()
+        running = true
         job = app.scope.launch {
+            // The task before this one (if any) cleans up first, so its
+            // ending cannot hide this one's pill or switch the service off.
+            previous?.cancelAndJoin()
             running = true
             val res = app.resources
             var service: ScreenService? = null
@@ -68,17 +74,19 @@ object ScreenAgent {
                 delay(3_500)
             } catch (e: CancellationException) {
                 service?.overlay?.show(res.getString(R.string.agent_stopped))
-                withContext(kotlinx.coroutines.NonCancellable) { delay(1_200) }
+                withContext(NonCancellable) { delay(1_200) }
             } catch (e: Exception) {
                 Log.w(TAG, "Task failed", e)
                 service?.overlay?.show(res.getString(R.string.agent_failed, e.message ?: ""))
-                withContext(kotlinx.coroutines.NonCancellable) { delay(4_000) }
+                withContext(NonCancellable) { delay(4_000) }
             } finally {
                 service?.overlay?.hide()
-                running = false
-                offLater = app.scope.launch {
-                    delay(OFF_AFTER_MS)
-                    if (!running) ScreenSwitch.turnOff(app)
+                if (job == coroutineContext[Job]) {
+                    running = false
+                    offLater = app.scope.launch {
+                        delay(OFF_AFTER_MS)
+                        if (!running) ScreenSwitch.turnOff(app)
+                    }
                 }
             }
         }

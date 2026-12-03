@@ -1,7 +1,13 @@
 package com.aura.launcher.ai
 
 import android.util.Log
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -360,9 +366,25 @@ class FoundryClient(
             .build()
         val call = http.newCall(request)
         val response = call.await()
-        // Reading the stream blocks; cancelling the coroutine has to cancel the call.
-        val stop = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
-            ?.invokeOnCompletion { runCatching { call.cancel() } }
+        // Reading the stream blocks a thread, which a cancelled coroutine does
+        // not notice. A watcher cancels the call itself the moment the
+        // coroutine is cancelled, so ✕ stops at once instead of after the
+        // whole answer has streamed (and been paid for).
+        return try {
+            coroutineScope {
+                val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                    try { awaitCancellation() } finally { runCatching { call.cancel() } }
+                }
+                try { read(response, onEvent) } finally { watcher.cancel() }
+            }
+        } catch (e: FoundryError) {
+            // A call cut by the watcher reads as a dropped connection: it is a cancellation.
+            currentCoroutineContext().ensureActive()
+            throw e
+        }
+    }
+
+    private fun read(response: Response, onEvent: (StreamEvent) -> Unit): Reply {
         response.use { res ->
             if (!res.isSuccessful) {
                 throw FoundryError(errorText(res.body?.string().orEmpty(), res.code), res.code)
@@ -409,7 +431,6 @@ class FoundryClient(
             }
             val done = usage ?: Usage()
             onUsage(done)
-            stop?.dispose()
             return Reply(items, done)
         }
     }

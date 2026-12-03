@@ -1,5 +1,7 @@
 package com.aura.launcher.ai
 
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -63,5 +65,23 @@ class FoundryStreamTest {
         val retried = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
         assertFalse("prompt_cache_options" in retried)
         assertTrue("prompt_cache_key" in retried)
+    }
+    /** ✕ while an answer streams: the call is cut at once, not when the answer ends. */
+    @Test fun cancellingStopsAStreamAtOnce() = runBlocking {
+        server.enqueue(sse(
+            """{"type":"response.output_text.delta","delta":"Uma resposta longa"}""",
+            *Array(40) { """{"type":"response.output_text.delta","delta":" e mais"}""" },
+            """{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":1}}}""",
+        ).throttleBody(64, 250, java.util.concurrent.TimeUnit.MILLISECONDS))
+        val firstText = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val job = launch(kotlinx.coroutines.Dispatchers.IO) {
+            client().respond(body) { if (it is StreamEvent.Text) firstText.complete(Unit) }
+        }
+        firstText.await()
+        val started = System.nanoTime()
+        job.cancelAndJoin()
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue("took $ms ms", ms < 1_500)
+        assertTrue(job.isCancelled)
     }
 }
