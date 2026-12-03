@@ -31,7 +31,9 @@ import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -41,8 +43,11 @@ import kotlin.coroutines.resumeWithException
 
 class FoundryError(message: String, val status: Int = 0) : Exception(message)
 
-/** A deployment: the name the API is called with, and the model it runs. */
-data class ModelInfo(val id: String, val base: String)
+/**
+ * A deployment: the name the API is called with, the model it runs, and
+ * whether it is one that turns speech into text rather than one that thinks.
+ */
+data class ModelInfo(val id: String, val base: String, val hears: Boolean = false)
 
 /** What one response cost, as the API reports it. */
 data class Usage(
@@ -117,6 +122,10 @@ object Foundry {
             else -> CacheStyle.KEY
         }
     }
+
+    /** Speech-to-text deployments: gpt-4o(-mini)-transcribe, whisper and the like. */
+    fun isTranscriber(base: String): Boolean =
+        Regex("""transcri|whisper""", RegexOption.IGNORE_CASE).containsMatchIn(base)
 
     /** Deployments that are not chat models: voice, images, embeddings and the like. */
     fun isChatModel(base: String): Boolean =
@@ -287,7 +296,10 @@ class FoundryClient(
 
     private fun key(): String = secret() ?: throw FoundryError("Falta a chave")
 
-    /** Deployed chat models, by the older deployments listing (the v1 one lists the whole catalog). */
+    /**
+     * Deployed models that think and models that transcribe, by the older
+     * deployments listing (the v1 one lists the whole catalog).
+     */
     suspend fun models(): List<ModelInfo> = withContext(Dispatchers.IO) {
         var last: FoundryError? = null
         for (version in listOf("2022-12-01", "2023-05-15")) {
@@ -299,9 +311,13 @@ class FoundryClient(
                     val id = o.str("id") ?: return@mapNotNull null
                     val status = o.str("status") ?: "succeeded"
                     if (status != "succeeded") return@mapNotNull null
-                    ModelInfo(id, o.str("model") ?: id)
-                }.filter { Foundry.isChatModel(it.base) && Foundry.isChatModel(it.id) }
-                    .sortedBy { it.id.lowercase() }
+                    val base = o.str("model") ?: id
+                    when {
+                        Foundry.isTranscriber(base) || Foundry.isTranscriber(id) -> ModelInfo(id, base, hears = true)
+                        Foundry.isChatModel(base) && Foundry.isChatModel(id) -> ModelInfo(id, base)
+                        else -> null
+                    }
+                }.sortedBy { it.id.lowercase() }
             } catch (e: FoundryError) {
                 last = e
                 if (e.status == 401 || e.status == 403) break
@@ -385,18 +401,98 @@ class FoundryClient(
         // not notice. A watcher cancels the call itself the moment the
         // coroutine is cancelled, so ✕ stops at once instead of after the
         // whole answer has streamed (and been paid for).
-        return try {
-            coroutineScope {
-                val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
-                    try { awaitCancellation() } finally { runCatching { call.cancel() } }
-                }
-                try { read(response, onEvent) } finally { watcher.cancel() }
+        return cancellable(call) { read(response, onEvent) }
+    }
+
+    /**
+     * Runs a blocking read of [call]'s answer so that cancelling the
+     * coroutine cuts the call at once (see [stream]).
+     */
+    private suspend fun <T> cancellable(call: Call, block: () -> T): T = try {
+        coroutineScope {
+            val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                try { awaitCancellation() } finally { runCatching { call.cancel() } }
             }
-        } catch (e: FoundryError) {
-            // A call cut by the watcher reads as a dropped connection: it is a cancellation.
-            currentCoroutineContext().ensureActive()
-            throw e
+            try { block() } finally { watcher.cancel() }
         }
+    } catch (e: FoundryError) {
+        // A call cut by the watcher reads as a dropped connection: it is a cancellation.
+        currentCoroutineContext().ensureActive()
+        throw e
+    }
+
+    /**
+     * Speech to text with a transcription deployment, the words streamed to
+     * [onDelta] as they come. No language is forced: Portuguese, Spanish or
+     * English are recognised as spoken. [prompt] carries words worth
+     * spelling right (the names of the apps on the phone).
+     *
+     * The v1 route does not reach transcription deployments (tested: it
+     * answers DeploymentNotFound), so this one uses the deployments route.
+     */
+    suspend fun transcribe(
+        audio: java.io.File,
+        mime: String,
+        deployment: String,
+        prompt: String? = null,
+        onDelta: (String) -> Unit = {},
+    ): String = withContext(Dispatchers.IO) {
+        var attempt = 0
+        while (true) {
+            attempt++
+            val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+                .addFormDataPart("file", audio.name, audio.asRequestBody(mime.toMediaType()))
+                .addFormDataPart("stream", "true")
+                .apply { if (!prompt.isNullOrBlank()) addFormDataPart("prompt", prompt) }
+                .build()
+            val url = root().toHttpUrl().newBuilder()
+                .addPathSegments("openai/deployments").addPathSegment(deployment).addPathSegments("audio/transcriptions")
+                .addQueryParameter("api-version", TRANSCRIBE_VERSION)
+                .build()
+            val call = http.newCall(Request.Builder().url(url).header("api-key", key()).post(body).build())
+            val response = call.await()
+            try {
+                return@withContext cancellable(call) { readTranscript(response, onDelta) }
+            } catch (e: FoundryError) {
+                if (e.status == 429 && attempt < 3) { delay(retryDelay(e.message.orEmpty(), attempt)); continue }
+                throw e
+            }
+        }
+        @Suppress("UNREACHABLE_CODE") ""
+    }
+
+    private fun readTranscript(response: Response, onDelta: (String) -> Unit): String = response.use { res ->
+        if (!res.isSuccessful) throw FoundryError(errorText(res.body?.string().orEmpty(), res.code), res.code)
+        val type = res.body?.contentType()?.subtype.orEmpty()
+        val source = res.body?.source() ?: throw FoundryError("Resposta vazia")
+        if (type == "json") {
+            return@use JSON.parseToJsonElement(source.readUtf8()).jsonObject.str("text").orEmpty()
+        }
+        val heard = StringBuilder()
+        try {
+            while (true) {
+                val line = source.readUtf8Line() ?: break
+                if (!line.startsWith("data:")) continue
+                val data = line.substring(5).trim()
+                if (data == "[DONE]") break
+                val event = runCatching { JSON.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
+                when (event.str("type")) {
+                    "transcript.text.delta" -> event.str("delta")?.let { heard.append(it); onDelta(it) }
+                    "transcript.text.done" -> {
+                        val u = event["usage"] as? JsonObject
+                        onUsage(Usage(
+                            input = (u?.get("input_tokens") as? JsonPrimitive)?.longOrNull ?: 0,
+                            output = (u?.get("output_tokens") as? JsonPrimitive)?.longOrNull ?: 0,
+                        ))
+                        return@use event.str("text") ?: heard.toString()
+                    }
+                    "error" -> throw FoundryError((event["error"] as? JsonObject)?.str("message") ?: data)
+                }
+            }
+        } catch (e: IOException) {
+            throw FoundryError("Conexão caiu: ${e.message}")
+        }
+        heard.toString()
     }
 
     private fun read(response: Response, onEvent: (StreamEvent) -> Unit): Reply {
@@ -460,6 +556,8 @@ class FoundryClient(
         private val JSON = Json { ignoreUnknownKeys = true }
         private val JSON_TYPE = "application/json".toMediaType()
         private val LEARNED = ConcurrentHashMap<String, Rules>()
+        /** Transcription on the deployments route (tested with gpt-4o-mini-transcribe). */
+        const val TRANSCRIBE_VERSION = "2025-03-01-preview"
 
         val DEFAULT_HTTP: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)

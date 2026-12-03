@@ -84,4 +84,35 @@ class FoundryStreamTest {
         assertTrue("took $ms ms", ms < 1_500)
         assertTrue(job.isCancelled)
     }
+    /** The voice goes to the deployments route; the words stream back with what they cost. */
+    @Test fun transcribesOnTheDeploymentsRoute() = runBlocking {
+        server.enqueue(MockResponse()
+            .setHeader("Content-Type", "text/event-stream")
+            .setBody(
+                "data: {\"type\":\"transcript.text.delta\",\"delta\":\"abre o\"}\n\n" +
+                    "data: {\"type\":\"transcript.text.delta\",\"delta\":\" Moovit\"}\n\n" +
+                    "data: {\"type\":\"transcript.text.done\",\"text\":\"abre o Moovit\",\"usage\":{\"input_tokens\":40,\"output_tokens\":5}}\n\n" +
+                    "data: [DONE]\n\n",
+            ))
+        val audio = java.io.File.createTempFile("voz", ".ogg").apply { writeBytes(ByteArray(2_000) { 1 }) }
+        val usage = mutableListOf<Usage>()
+        val deltas = StringBuilder()
+        val text = client(usage).transcribe(audio, "audio/ogg", "gpt-4o-mini-transcribe", prompt = "Moovit, WhatsApp") { deltas.append(it) }
+        assertEquals("abre o Moovit", text)
+        assertEquals("abre o Moovit", deltas.toString())
+        assertEquals(40L, usage.single().input)
+        val sent = server.takeRequest()
+        assertEquals("/openai/deployments/gpt-4o-mini-transcribe/audio/transcriptions?api-version=${FoundryClient.TRANSCRIBE_VERSION}", sent.path)
+        val form = sent.body.readUtf8()
+        assertTrue(form.contains("name=\"stream\"") && form.contains("Moovit, WhatsApp"))
+        assertFalse(form.contains("name=\"language\""))
+    }
+
+    @Test fun modelsComeSplitIntoThinkingAndListening() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"data":[{"id":"gpt-6-luna","model":"gpt-6-luna","status":"succeeded"},{"id":"gpt-4o-mini-transcribe","model":"gpt-4o-mini-transcribe","status":"succeeded"},{"id":"gpt-image-2","model":"gpt-image-2","status":"succeeded"}]}""",
+        ))
+        val models = client().models()
+        assertEquals(listOf("gpt-4o-mini-transcribe" to true, "gpt-6-luna" to false), models.map { it.id to it.hears })
+    }
 }

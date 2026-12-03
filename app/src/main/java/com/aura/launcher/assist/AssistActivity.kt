@@ -34,7 +34,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
 
     private val app: AuraApp get() = application as AuraApp
     private lateinit var assistant: Assistant
-    private lateinit var voice: Voice
+    private lateinit var voice: Listener
 
     override val context: Context get() = this
 
@@ -47,7 +47,16 @@ class AssistActivity : ComponentActivity(), AssistHost {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         assistant = Assistant(app, lifecycleScope)
         val language = app.currentSettings.value.language ?: defaultLanguageFor(this)
-        voice = Voice(this, language.toLocale().toLanguageTag())
+        val hearModel = app.ai.config.value.hearModel
+        voice = if (hearModel.isNotBlank()) {
+            // The names of the apps on the phone, so "Moovit" comes back as Moovit.
+            val names = app.appRepository.apps.value.map { it.displayLabel }.distinct().take(80).joinToString(", ")
+            CloudVoice(this, lifecycleScope) { audio, mime, onDelta ->
+                app.foundry.transcribe(audio, mime, hearModel, prompt = names, onDelta = onDelta)
+            }
+        } else {
+            Voice(this, language.toLocale().toLanguageTag())
+        }
 
         setContent {
             val settings by app.currentSettings.collectAsState()
@@ -56,11 +65,12 @@ class AssistActivity : ComponentActivity(), AssistHost {
             val listening by voice.listening.collectAsState()
             val level by voice.level.collectAsState()
             val partial by voice.partial.collectAsState()
+            val transcribing by voice.transcribing.collectAsState()
             WithAppLanguage(settings.language ?: defaultLanguageFor(this@AssistActivity)) {
                 AuraTheme(mode = settings.themeMode) {
                     AssistScreen(
                         state = state,
-                        ear = Ear(listening, level, partial),
+                        ear = Ear(listening, level, partial, transcribing),
                         notReady = !config.ready,
                         onTalk = ::listen,
                         onStopTalking = voice::finish,

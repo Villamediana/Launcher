@@ -69,7 +69,7 @@ internal fun AiSettings(app: AuraApp) {
     Hint(stringResource(R.string.ai_key_note))
 
     Spacer(Modifier.height(10.dp))
-    GroupLabel(stringResource(R.string.ai_models_title))
+    GroupLabel(stringResource(R.string.ai_think_title))
     PrimaryAction(
         icon = Icons.Rounded.CloudDownload,
         label = stringResource(if (loading) R.string.ai_models_loading else R.string.ai_models_load),
@@ -92,11 +92,12 @@ internal fun AiSettings(app: AuraApp) {
     )
     Spacer(Modifier.height(8.dp))
     error?.let { Hint(it) }
-    val list = models
+    val thinkers = models?.filter { !it.hears }
+    val hearers = models?.filter { it.hears }
     when {
-        list != null && list.isEmpty() -> Hint(stringResource(R.string.ai_models_empty))
-        list != null -> SettingsGroup {
-            list.forEachIndexed { index, model ->
+        thinkers != null && thinkers.isEmpty() -> Hint(stringResource(R.string.ai_models_empty))
+        thinkers != null -> SettingsGroup {
+            thinkers.forEachIndexed { index, model ->
                 if (index > 0) Divider()
                 ModelRow(model, selected = model.id == config.model) { app.ai.setModel(model.id, model.base) }
             }
@@ -106,6 +107,22 @@ internal fun AiSettings(app: AuraApp) {
         }
         else -> Hint(stringResource(R.string.ai_model_none))
     }
+
+    // The voice: the phone's recogniser, or a transcription model on the same Foundry.
+    Spacer(Modifier.height(10.dp))
+    GroupLabel(stringResource(R.string.ai_hear_title))
+    SettingsGroup {
+        ModelRow(
+            ModelInfo(stringResource(R.string.ai_hear_phone), stringResource(R.string.ai_hear_phone_hint)),
+            selected = config.hearModel.isBlank(),
+        ) { app.ai.setHearModel("") }
+        val shown = hearers ?: listOfNotNull(config.hearModel.takeIf { it.isNotBlank() }?.let { ModelInfo(it, "", hears = true) })
+        shown.forEach { model ->
+            Divider()
+            ModelRow(model, selected = model.id == config.hearModel) { app.ai.setHearModel(model.id) }
+        }
+    }
+    Hint(stringResource(if (hearers != null && hearers.isEmpty()) R.string.ai_hear_none else R.string.ai_hear_hint))
 
     Spacer(Modifier.height(10.dp))
     SettingsGroup {

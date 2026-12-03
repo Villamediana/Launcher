@@ -234,7 +234,6 @@
     <string name="ai_key_note">A chave fica cifrada neste celular e não vai para backups.</string>
     <string name="ai_models_load">Carregar modelos</string>
     <string name="ai_models_loading">Carregando…</string>
-    <string name="ai_models_title">Modelo</string>
     <string name="ai_models_empty">Nenhum modelo de chat implantado nesse recurso.</string>
     <string name="ai_model_none">Carregue os modelos e escolha um.</string>
     <string name="ai_effort">Raciocínio</string>
@@ -311,4 +310,11 @@
     <string name="screen_auto_title">Com um computador: liga e desliga sozinho ›</string>
     <string name="screen_turn_on_toast">Ligue “Launcher — controle de tela” que eu começo</string>
     <string name="tool_read_screen">Lendo sua tela</string>
+    <string name="assist_transcribing">Entendendo…</string>
+    <string name="ai_think_title">Modelo que pensa</string>
+    <string name="ai_hear_title">Modelo que ouve</string>
+    <string name="ai_hear_phone">O do celular (grátis)</string>
+    <string name="ai_hear_phone_hint">Reconhecimento de voz do Android, no próprio celular</string>
+    <string name="ai_hear_hint">Um modelo de transcrição (gpt-4o-mini-transcribe, whisper…) entende nomes, sotaques e português ou espanhol sem precisar avisar. Custa um pouquinho por pergunta.</string>
+    <string name="ai_hear_none">Nenhum modelo de transcrição neste Foundry. Faça o deploy de um gpt-4o-mini-transcribe para usar.</string>
 </resources>

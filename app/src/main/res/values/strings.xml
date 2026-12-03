@@ -258,7 +258,6 @@
     <string name="ai_key_note">The key is encrypted on this phone and never goes into backups.</string>
     <string name="ai_models_load">Load models</string>
     <string name="ai_models_loading">Loading…</string>
-    <string name="ai_models_title">Model</string>
     <string name="ai_models_empty">No chat model deployed on this resource.</string>
     <string name="ai_model_none">Load the models and pick one.</string>
     <string name="ai_effort">Thinking</string>
@@ -335,4 +334,11 @@
     <string name="screen_auto_title">With a computer: on and off by itself ›</string>
     <string name="screen_turn_on_toast">Turn on “Launcher — screen control” and I\'ll start</string>
     <string name="tool_read_screen">Reading your screen</string>
+    <string name="assist_transcribing">Understanding…</string>
+    <string name="ai_think_title">Model that thinks</string>
+    <string name="ai_hear_title">Model that listens</string>
+    <string name="ai_hear_phone">The phone\'s own (free)</string>
+    <string name="ai_hear_phone_hint">Android\'s speech recognition, on the phone</string>
+    <string name="ai_hear_hint">A transcription model (gpt-4o-mini-transcribe, whisper…) understands names, accents and Portuguese or Spanish without being told. It costs a little per question.</string>
+    <string name="ai_hear_none">No transcription model in this Foundry. Deploy gpt-4o-mini-transcribe to use one.</string>
 </resources>

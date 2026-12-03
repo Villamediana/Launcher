@@ -89,7 +89,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /** What the microphone is doing, for the pill. */
-data class Ear(val listening: Boolean = false, val level: Float = 0f, val partial: String = "")
+data class Ear(val listening: Boolean = false, val level: Float = 0f, val partial: String = "", val transcribing: Boolean = false)
 
 /**
  * The assistant over whatever app was in front: a pill at the bottom that
@@ -203,13 +203,14 @@ private fun Pill(
                 Spacer(Modifier.width(8.dp))
                 RoundButton(Icons.Rounded.Check, stringResource(R.string.assist_done_talking), paper, ink, onStopTalking)
             }
-            working != null -> {
+            ear.transcribing || working != null -> {
                 Spacer(Modifier.width(14.dp))
                 Breathing(color = paper, modifier = Modifier.width(44.dp).height(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(
                     stringResource(
                         when (working) {
+                            null -> R.string.assist_transcribing
                             Working.THINKING -> R.string.assist_thinking
                             Working.SEARCHING -> R.string.assist_searching
                             Working.ACTING -> R.string.assist_acting

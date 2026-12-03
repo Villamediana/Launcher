@@ -17,23 +17,25 @@ import kotlinx.coroutines.flow.asStateFlow
  * billed. It ends by itself when the person stops talking; [level] drives the
  * waves in the pill and [partial] shows the words as they are heard.
  */
-class Voice(private val context: Context, private val languageTag: String) {
+class Voice(private val context: Context, private val languageTag: String) : Listener {
 
     private val _level = MutableStateFlow(0f)
-    val level: StateFlow<Float> = _level.asStateFlow()
+    override val level: StateFlow<Float> = _level.asStateFlow()
 
     private val _partial = MutableStateFlow("")
-    val partial: StateFlow<String> = _partial.asStateFlow()
+    override val partial: StateFlow<String> = _partial.asStateFlow()
 
     private val _listening = MutableStateFlow(false)
-    val listening: StateFlow<Boolean> = _listening.asStateFlow()
+    override val listening: StateFlow<Boolean> = _listening.asStateFlow()
+
+    /** The phone hands the words over as it hears them: never a wait at the end. */
+    override val transcribing: StateFlow<Boolean> = MutableStateFlow(false)
 
     private var recognizer: SpeechRecognizer? = null
 
-    val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
+    override val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
 
-    /** Must be called on the main thread. */
-    fun start(onHeard: (String) -> Unit, onNothing: (error: Int) -> Unit, onSpeech: () -> Unit = {}) {
+    override fun start(onHeard: (String) -> Unit, onNothing: () -> Unit, onSpeech: () -> Unit) {
         stop()
         val r = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
@@ -52,14 +54,14 @@ class Voice(private val context: Context, private val languageTag: String) {
                 _listening.value = false
                 _level.value = 0f
                 val heard = _partial.value
-                if (heard.isNotBlank()) onHeard(heard) else onNothing(error)
+                if (heard.isNotBlank()) onHeard(heard) else onNothing()
             }
             override fun onResults(results: Bundle?) {
                 _listening.value = false
                 _level.value = 0f
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     ?: _partial.value
-                if (text.isNotBlank()) onHeard(text) else onNothing(SpeechRecognizer.ERROR_NO_MATCH)
+                if (text.isNotBlank()) onHeard(text) else onNothing()
             }
             override fun onPartialResults(partialResults: Bundle?) {
                 partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
@@ -77,11 +79,11 @@ class Voice(private val context: Context, private val languageTag: String) {
     }
 
     /** Stop listening and take what was heard so far. */
-    fun finish() {
+    override fun finish() {
         recognizer?.stopListening()
     }
 
-    fun stop() {
+    override fun stop() {
         recognizer?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
         recognizer = null
         _listening.value = false

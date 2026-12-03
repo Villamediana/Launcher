@@ -149,4 +149,19 @@ class LiveFoundryProbe {
         val real = runBlocking { client.respond(body("[quarta, 3 dez 2026, 18:00]\nquanto é 17 vezes 23?", 1600)) }
         println("PROBE warm→real took ${(System.nanoTime() - t1) / 1_000_000}ms usage=${real.usage} text=${real.text.take(40)}")
     }
+    /** The app's own transcription call on a real recording (FOUNDRY_PROBE_AUDIO, an .ogg). */
+    @Test fun transcribe() {
+        val audio = System.getenv("FOUNDRY_PROBE_AUDIO")
+        assumeTrue(key != null && url != null && audio != null)
+        val usage = mutableListOf<Usage>()
+        val client = FoundryClient({ url!! }, { key }, onUsage = { usage += it })
+        val t0 = System.nanoTime()
+        var first = 0L
+        val text = runBlocking {
+            client.transcribe(java.io.File(audio!!), "audio/ogg", "gpt-4o-mini-transcribe", prompt = "WhatsApp, Moovit, Nubank") {
+                if (first == 0L) first = System.nanoTime()
+            }
+        }
+        println("PROBE transcribe first ${(first - t0) / 1_000_000}ms total ${(System.nanoTime() - t0) / 1_000_000}ms usage=$usage → $text")
+    }
 }

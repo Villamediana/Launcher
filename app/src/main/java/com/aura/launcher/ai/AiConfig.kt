@@ -11,8 +11,9 @@ enum class Effort(val wire: String) { LOW("low"), MEDIUM("medium") }
 /**
  * Which Foundry, which model.
  *
- * [model] is the deployment name (what the API calls `model`); [baseModel] is
- * what that deployment runs, which decides how caching is asked for.
+ * [model] is the deployment name (what the API calls `model`) of the model
+ * that thinks; [baseModel] is what that deployment runs, which decides how
+ * caching is asked for. [hearModel] is the deployment that transcribes.
  */
 data class AiConfig(
     val endpoint: String = "",
@@ -20,6 +21,8 @@ data class AiConfig(
     val model: String = "",
     val baseModel: String = "",
     val effort: Effort = Effort.LOW,
+    /** The deployment that turns the voice into text; empty: the phone's own recogniser. */
+    val hearModel: String = "",
 ) {
     val ready: Boolean get() = endpoint.isNotBlank() && hasKey && model.isNotBlank()
 }
@@ -42,6 +45,7 @@ class AiStore(context: Context) {
         model = prefs.getString(MODEL, "").orEmpty(),
         baseModel = prefs.getString(BASE, "").orEmpty(),
         effort = runCatching { Effort.valueOf(prefs.getString(EFFORT, null) ?: "LOW") }.getOrDefault(Effort.LOW),
+        hearModel = prefs.getString(HEAR, "").orEmpty(),
     )
 
     /** The key in plain text, only for building a request. */
@@ -56,6 +60,9 @@ class AiStore(context: Context) {
     fun setModel(id: String, base: String) = edit { putString(MODEL, id).putString(BASE, base) }
 
     fun setEffort(effort: Effort) = edit { putString(EFFORT, effort.name) }
+
+    /** Empty: listen with the phone's recogniser. */
+    fun setHearModel(id: String) = edit { putString(HEAR, id) }
 
     /** When the assistant last sent its fixed instructions: is the prompt cache still warm? */
     var lastAssistAt: Long
@@ -112,5 +119,6 @@ class AiStore(context: Context) {
         private const val MODEL = "model"
         private const val BASE = "base_model"
         private const val EFFORT = "effort"
+        private const val HEAR = "hear_model"
     }
 }
