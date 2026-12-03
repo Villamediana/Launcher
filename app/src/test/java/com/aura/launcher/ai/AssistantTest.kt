@@ -45,6 +45,8 @@ class AssistantTest {
 
     private var sentAt = 0L
 
+    private val conversation = Conversation()
+
     private fun assistant(tools: List<AssistTool> = emptyList()) = Assistant(
         app = app,
         scope = CoroutineScope(Dispatchers.Unconfined),
@@ -53,6 +55,7 @@ class AssistantTest {
         tools = { tools },
         lastSent = { sentAt },
         markSent = { sentAt = it },
+        conversation = conversation,
     )
 
     private fun waitDone(a: Assistant) = runBlocking {
@@ -153,5 +156,33 @@ class AssistantTest {
         // Asked a moment ago: the cache is warm, a new card sends nothing extra.
         assistant().warmCache()
         assertEquals(2, server.requestCount)
+    }
+    /** The card closed and opened again a minute later: the follow-up still has the question before it. */
+    @Test fun aFollowUpInANewCardKnowsTheLastQuestion() {
+        repeat(2) {
+            server.enqueue(sse(
+                """{"type":"response.output_text.delta","delta":"Sol, 28°."}""",
+                """{"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Sol, 28°."}]}}""",
+                """{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":1}}}""",
+            ))
+        }
+        assistant().also { it.ask("como está o tempo hoje?", host); waitDone(it) }
+        assistant().also { it.ask("e amanhã?", host); waitDone(it) }
+        server.takeRequest()
+        val texts = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["input"]!!.jsonArray
+            .flatMap { it.jsonObject["content"]!!.jsonArray }.map { it.jsonObject["text"]!!.jsonPrimitive.content }
+        assertTrue(texts.toString(), texts.any { it == "como está o tempo hoje?" })
+        assertTrue(texts.any { it == "Sol, 28°." })
+        assertTrue(texts.last().endsWith("e amanhã?"))
+    }
+
+    @Test fun aConversationIsForgottenAfterAWhile() {
+        var now = 1_000_000L
+        val c = Conversation { now }
+        c.add(Foundry.userText("oi"), keep = 8)
+        now += Conversation.KEEP_MS - 1
+        assertEquals(1, c.messages().size)
+        now += 2
+        assertEquals(0, c.messages().size)
     }
 }

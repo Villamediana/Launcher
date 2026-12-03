@@ -155,6 +155,32 @@ class ScreenService : AccessibilityService() {
         return Screen(label, pkg, elements, protected = false, screen.width, screen.height)
     }
 
+    /** What the app behind the assistant's card shows, as text. */
+    sealed interface Behind {
+        data class Text(val app: String, val text: String) : Behind
+        data object Protected : Behind
+        data object Nothing : Behind
+    }
+
+    /**
+     * The text of the app the person was looking at when they opened the
+     * assistant — the topmost app window that is not the launcher's own.
+     */
+    fun readBehind(): Behind {
+        val metrics = resources.displayMetrics
+        val root = runCatching { windows }.getOrDefault(emptyList())
+            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .sortedByDescending { it.layer }
+            .mapNotNull { it.root }
+            .firstOrNull { it.packageName != packageName && it.packageName?.toString()?.startsWith("com.android.systemui") != true }
+            ?: return Behind.Nothing
+        val pkg = root.packageName?.toString().orEmpty()
+        if (Protected.isProtected(this, pkg)) return Behind.Protected
+        val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        val text = UiTree.text(listOf(AndroidNode(root)), Box(0, 0, metrics.widthPixels, metrics.heightPixels))
+        return if (text.isBlank()) Behind.Nothing else Behind.Text(label, text)
+    }
+
     /** A small JPEG of the screen, base64, for when the list is not enough (API 30+). */
     suspend fun screenshot(): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null

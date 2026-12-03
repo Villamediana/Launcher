@@ -90,6 +90,26 @@ object UiTree {
         }
     }
 
+    /**
+     * Everything written on screen, top to bottom, for reading rather than
+     * acting: whole texts (not cut like labels), each once, up to [max]
+     * characters.
+     */
+    fun text(roots: List<UiNode>, screen: Box, max: Int = 4_000): String {
+        val seen = HashSet<String>()
+        val out = StringBuilder()
+        fun visit(n: UiNode) {
+            if (out.length >= max || !n.visible) return
+            val b = n.bounds
+            if (b.right <= screen.left || b.left >= screen.right || b.bottom <= screen.top || b.top >= screen.bottom) return
+            val own = ownText(n)
+            if (own.isNotBlank() && seen.add(own)) out.append(own.trim()).append('\n')
+            n.children.forEach(::visit)
+        }
+        roots.forEach(::visit)
+        return out.toString().take(max).trim()
+    }
+
     private fun clip(b: Box, screen: Box) = Box(
         maxOf(b.left, screen.left), maxOf(b.top, screen.top),
         minOf(b.right, screen.right), minOf(b.bottom, screen.bottom),

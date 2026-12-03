@@ -5,6 +5,7 @@ import android.widget.Toast
 import com.aura.launcher.AuraApp
 import com.aura.launcher.R
 import com.aura.launcher.control.ScreenAgent
+import com.aura.launcher.control.ScreenService
 import com.aura.launcher.control.ScreenSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,5 +52,30 @@ class ScreenTool(private val app: AuraApp) : AssistTool {
         withContext(Dispatchers.Main) { host.close() }
         ScreenAgent.start(app, task, startIn)
         return "ok: started"
+    }
+}
+
+/** Reads the app behind the card, when the person points at it ("summarize this"). */
+class ReadScreenTool : AssistTool {
+    override val name = "read_screen"
+    override val definition = Foundry.function(
+        name,
+        "Read the text of the app the person is looking at, behind this card. Call it when they refer to what is on their screen: " +
+            "\"this\", \"this message\", \"summarize this\", \"what does it say\", \"translate this\", \"reply to this\". " +
+            "Needs screen control switched on.",
+        JsonObject(emptyMap()),
+        emptyList(),
+    )
+
+    override fun label(args: JsonObject, res: Resources) = res.getString(R.string.tool_read_screen)
+
+    override suspend fun run(args: JsonObject, host: AssistHost): String {
+        val service = ScreenService.instance
+            ?: return "error: screen control is off, so the screen cannot be read. Tell the person to switch it on in Settings › Assistant."
+        return when (val seen = withContext(Dispatchers.IO) { service.readBehind() }) {
+            is ScreenService.Behind.Text -> "ok: ${seen.app} shows:\n${seen.text}"
+            ScreenService.Behind.Protected -> "error: that is a bank or payment app, which is never read"
+            ScreenService.Behind.Nothing -> "error: nothing readable on screen"
+        }
     }
 }

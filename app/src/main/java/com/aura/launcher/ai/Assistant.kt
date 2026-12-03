@@ -82,6 +82,38 @@ object AssistToolbox {
     fun all(app: AuraApp): List<AssistTool> = buildList {
         addAll(PhoneTools.all(app))
         add(ScreenTool(app))
+        add(ReadScreenTool())
+    }
+}
+
+/**
+ * The last few questions and answers, kept a little while after the card
+ * closes: "e amanhã?" a minute later still knows what it follows. Only in
+ * memory, and forgotten after [KEEP_MS] without a question.
+ */
+class Conversation(private val clock: () -> Long = System::currentTimeMillis) {
+    private val list = ArrayList<JsonObject>()
+    private var at = 0L
+
+    /** What is still remembered, oldest first. */
+    @Synchronized
+    fun messages(): List<JsonObject> {
+        if (clock() - at > KEEP_MS) list.clear()
+        return list.toList()
+    }
+
+    /** A finished question and its answer; only the last [keep] messages stay. */
+    @Synchronized
+    fun add(vararg messages: JsonObject, keep: Int) {
+        if (clock() - at > KEEP_MS) list.clear()
+        list += messages
+        while (list.size > keep) list.removeAt(0)
+        at = clock()
+    }
+
+    companion object {
+        const val KEEP_MS = 10 * 60 * 1000L
+        val shared = Conversation()
     }
 }
 
@@ -102,13 +134,14 @@ class Assistant(
     private val tools: () -> List<AssistTool> = { AssistToolbox.all(app) },
     private val lastSent: () -> Long = { app.ai.lastAssistAt },
     private val markSent: (Long) -> Unit = { app.ai.lastAssistAt = it },
+    private val conversation: Conversation = Conversation.shared,
 ) {
 
     private val _state = MutableStateFlow(AssistState())
     val state: StateFlow<AssistState> = _state.asStateFlow()
 
     /** Earlier questions and answers, as plain messages (no tool traffic). */
-    private val past = ArrayList<JsonObject>()
+    private val past: List<JsonObject> get() = conversation.messages()
     private var job: Job? = null
 
     val ready: Boolean get() = config().ready
@@ -259,15 +292,17 @@ class Assistant(
     /** Keeps the turn as two plain messages for follow-ups, and only the last few. */
     private fun finish(question: String) {
         val answer = _state.value.turns.lastOrNull()?.answer.orEmpty()
-        past += Foundry.userText(question)
-        past += buildJsonObject {
-            put("type", "message")
-            put("role", "assistant")
-            put("content", buildJsonArray {
-                add(buildJsonObject { put("type", "output_text"); put("text", answer.ifBlank { "(ok)" }) })
-            })
-        }
-        while (past.size > MAX_PAST_MESSAGES) past.removeAt(0)
+        conversation.add(
+            Foundry.userText(question),
+            buildJsonObject {
+                put("type", "message")
+                put("role", "assistant")
+                put("content", buildJsonArray {
+                    add(buildJsonObject { put("type", "output_text"); put("text", answer.ifBlank { "(ok)" }) })
+                })
+            },
+            keep = MAX_PAST_MESSAGES,
+        )
     }
 
     /** "[quarta-feira, 3 de dezembro de 2026, 10:41 · America/Sao_Paulo · Vila Mariana, São Paulo]" */
@@ -363,6 +398,8 @@ Actions:
 - Your functions act on the phone. Call one only when the person asks for that action ("open X", "turn on the flashlight", "set a timer"). A question that merely mentions an app is not a request to open it.
 - When you also have something to say, write the text first and call the action last, in the same response.
 - If an action fails, say so in one short sentence.
+
+What is on their screen: when the person points at it ("this", "this message", "summarize this", "translate this"), call read_screen first, then answer about it.
 
 Every message from the person starts with a line in brackets: the current date and time, time zone and approximate place. Use it; do not repeat it back.
 """.trim()

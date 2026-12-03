@@ -310,4 +310,5 @@
     <string name="screen_shortcut_hint">Dica: em Acessibilidade, coloque “Launcher — controle de tela” no atalho de acessibilidade (botão ou as duas teclas de volume) para ligar com um gesto.</string>
     <string name="screen_auto_title">Com um computador: liga e desliga sozinho ›</string>
     <string name="screen_turn_on_toast">Ligue “Launcher — controle de tela” que eu começo</string>
+    <string name="tool_read_screen">Lendo sua tela</string>
 </resources>

@@ -310,4 +310,5 @@
     <string name="screen_shortcut_hint">Consejo: en Accesibilidad, pon “Launcher — control de pantalla” en el atajo de accesibilidad (botón o las dos teclas de volumen) para encenderlo con un gesto.</string>
     <string name="screen_auto_title">Con un ordenador: se enciende y apaga solo ›</string>
     <string name="screen_turn_on_toast">Enciende “Launcher — control de pantalla” y empiezo</string>
+    <string name="tool_read_screen">Leyendo tu pantalla</string>
 </resources>

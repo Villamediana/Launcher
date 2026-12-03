@@ -34,7 +34,7 @@ class LiveFoundryProbe {
         assumeTrue(key != null && url != null)
         val app: AuraApp = ApplicationProvider.getApplicationContext()
         val called = mutableListOf<String>()
-        val tools = (PhoneTools.all(app) + ScreenTool(app)).map { real ->
+        val tools = (PhoneTools.all(app) + ScreenTool(app) + ReadScreenTool()).map { real ->
             object : AssistTool {
                 override val name = real.name
                 override val definition = real.definition
@@ -42,7 +42,11 @@ class LiveFoundryProbe {
                 override fun label(args: JsonObject, res: Resources) = real.name
                 override suspend fun run(args: JsonObject, host: AssistHost): String {
                     called += "${real.name}$args"
-                    return if (real.name == "agenda") "ok:\n- Dentista: 15:00" else "ok"
+                    return when (real.name) {
+                        "agenda" -> "ok:\n- Dentista: 15:00"
+                        "read_screen" -> "ok: WhatsApp shows:\nMãe\nfilho, amanhã o almoço é às 13h na casa da vó, traz o bolo\n14:02"
+                        else -> "ok"
+                    }
                 }
             }
         }
@@ -60,6 +64,8 @@ class LiveFoundryProbe {
             "compartilha no whatsapp o texto: bom dia!",
             "manda uma mensagem pro João no WhatsApp dizendo que eu chego às 8",
             "abre o youtube e procura receita de bolo de cenoura",
+            "resume isso aqui pra mim",
+            "o que significa essa mensagem?",
         )) {
             called.clear()
             val a = Assistant(
@@ -67,6 +73,7 @@ class LiveFoundryProbe {
                 foundry = { FoundryClient({ url!! }, { key }, onUsage = { usage += it }) },
                 config = { AiConfig(url!!, true, model, model) },
                 tools = { tools },
+                conversation = Conversation(),
             )
             a.ask(said, host)
             val s = runBlocking { withTimeout(60_000) { a.state.first { it.working == null && it.turns.lastOrNull()?.done == true } } }

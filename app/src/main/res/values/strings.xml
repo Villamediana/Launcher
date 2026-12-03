@@ -334,4 +334,5 @@
     <string name="screen_shortcut_hint">Tip: in Accessibility, put “Launcher — screen control” on the accessibility shortcut (button or both volume keys) to switch it with one gesture.</string>
     <string name="screen_auto_title">With a computer: on and off by itself ›</string>
     <string name="screen_turn_on_toast">Turn on “Launcher — screen control” and I\'ll start</string>
+    <string name="tool_read_screen">Reading your screen</string>
 </resources>

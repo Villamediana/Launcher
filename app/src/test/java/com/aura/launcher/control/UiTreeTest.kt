@@ -83,4 +83,21 @@ class UiTreeTest {
         assertEquals("Mensagem", e.label)
         assertTrue("focused" in e.state)
     }
+    /** Reading, not acting: whole texts in order, each once, nothing off screen or hidden. */
+    @Test fun textReadsTheWholeScreenOnce() {
+        val long = "Amanhã o almoço é às 13h na casa da vó. ".repeat(4).trim()
+        val root = FakeNode(
+            bounds = Box(0, 0, 1080, 2400),
+            children = listOf(
+                FakeNode(text = "Mãe", bounds = Box(0, 100, 500, 160)),
+                FakeNode(text = long, bounds = Box(0, 200, 1080, 600)),
+                FakeNode(text = "Mãe", bounds = Box(0, 700, 500, 760)),
+                FakeNode(text = "Fora da tela", bounds = Box(0, 2500, 100, 2600)),
+                FakeNode(text = "Invisível", visible = false),
+            ),
+        )
+        val text = UiTree.text(listOf(root), Box(0, 0, 1080, 2400))
+        assertEquals("Mãe\n$long", text)
+        assertEquals(10, UiTree.text(listOf(root), Box(0, 0, 1080, 2400), max = 10).length)
+    }
 }
