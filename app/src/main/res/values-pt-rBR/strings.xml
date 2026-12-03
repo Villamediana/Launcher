@@ -243,8 +243,7 @@
     <string name="ai_spent_line">%1$s tokens · %2$d%% do cache · %3$d buscas</string>
     <string name="ai_spent_today">Hoje</string>
     <string name="ai_spent_total">Desde o começo</string>
-    <string name="assist_tap_to_talk">Toque para falar</string>
-    <string name="assist_done_talking">Pronto</string>
+    <string name="assist_tap_to_talk">Segure para falar</string>
     <string name="assist_thinking">Pensando…</string>
     <string name="assist_searching">Buscando na web…</string>
     <string name="assist_acting">Fazendo…</string>

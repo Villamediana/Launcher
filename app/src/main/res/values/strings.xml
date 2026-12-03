@@ -267,8 +267,7 @@
     <string name="ai_spent_line">%1$s tokens · %2$d%% from cache · %3$d searches</string>
     <string name="ai_spent_today">Today</string>
     <string name="ai_spent_total">Since the start</string>
-    <string name="assist_tap_to_talk">Tap to talk</string>
-    <string name="assist_done_talking">Done</string>
+    <string name="assist_tap_to_talk">Hold to talk</string>
     <string name="assist_thinking">Thinking…</string>
     <string name="assist_searching">Searching the web…</string>
     <string name="assist_acting">Doing it…</string>

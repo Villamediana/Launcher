@@ -47,7 +47,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
@@ -59,10 +58,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -110,6 +115,8 @@ fun AssistScreen(
     onClose: () -> Unit,
     /** The person started typing a question: a moment to get ready for it. */
     onStartTyping: () -> Unit = {},
+    /** The pill is being held down (walkie-talkie) or let go. */
+    onHold: (Boolean) -> Unit = {},
 ) {
     val colors = Aura.colors
     var typing by remember { mutableStateOf(false) }
@@ -169,6 +176,7 @@ fun AssistScreen(
                     working = state.working,
                     onTalk = onTalk,
                     onStopTalking = onStopTalking,
+                    onHold = onHold,
                     onType = { typing = true; onStartTyping() },
                 )
             }
@@ -182,26 +190,55 @@ private fun Pill(
     working: Working?,
     onTalk: () -> Unit,
     onStopTalking: () -> Unit,
+    onHold: (Boolean) -> Unit,
     onType: () -> Unit,
 ) {
     val colors = Aura.colors
     val ink = colors.ink
     val paper = colors.paper
+    val now by rememberUpdatedState(Triple(ear, working, Triple(onTalk, onStopTalking, onHold)))
+    var pressed by remember { mutableStateOf(false) }
+    val grow by animateFloatAsState(if (pressed) 1.06f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "grow")
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
+            .graphicsLayer { scaleX = grow; scaleY = grow }
             .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 600f))
             .height(52.dp)
             .clip(RoundedCornerShape(26.dp))
             .background(ink)
+            // Walkie-talkie: press and it listens, let go and it is sent. A
+            // short tap listens hands-free instead (it ends after a pause),
+            // and a tap while listening sends at once. On the whole pill, so
+            // the gesture survives the pill changing under the finger.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val (e, w, calls) = now
+                    val (talk, stopTalking, hold) = calls
+                    when {
+                        e.transcribing || w != null -> waitForUpOrCancellation()
+                        e.listening -> if (waitForUpOrCancellation() != null) stopTalking()
+                        else -> {
+                            pressed = true
+                            talk()
+                            hold(true)
+                            val up = waitForUpOrCancellation()
+                            pressed = false
+                            hold(false)
+                            val heldFor = (up?.uptimeMillis ?: currentEvent.changes.first().uptimeMillis) - down.uptimeMillis
+                            if (heldFor >= HOLD_MS) stopTalking()
+                        }
+                    }
+                }
+            }
             .padding(horizontal = 8.dp),
     ) {
         when {
             ear.listening -> {
-                Spacer(Modifier.width(10.dp))
-                Waves(level = ear.level, color = paper, modifier = Modifier.width(132.dp).height(28.dp))
-                Spacer(Modifier.width(8.dp))
-                RoundButton(Icons.Rounded.Check, stringResource(R.string.assist_done_talking), paper, ink, onStopTalking)
+                Spacer(Modifier.width(14.dp))
+                Waves(level = ear.level, color = paper, modifier = Modifier.width(150.dp).height(28.dp))
+                Spacer(Modifier.width(14.dp))
             }
             ear.transcribing || working != null -> {
                 Spacer(Modifier.width(14.dp))
@@ -225,10 +262,7 @@ private fun Pill(
                 RoundButton(Icons.Rounded.Keyboard, stringResource(R.string.assist_type), paper.copy(alpha = 0.7f), Color.Transparent, onType)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(onClick = onTalk)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Icon(Icons.Rounded.Mic, null, tint = paper, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
@@ -239,6 +273,9 @@ private fun Pill(
         }
     }
 }
+
+/** Held this long, letting go sends: shorter is a tap. */
+private const val HOLD_MS = 350L
 
 @Composable
 private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color, background: Color, onClick: () -> Unit) {

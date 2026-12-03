@@ -29,7 +29,7 @@ Cada gesto abre um app, o que você escolher.
 - 🔎 **Gaveta que entende você** — busca tolerante a erro de digitação e acento, índice alfabético na borda, apps ocultos, apelidos e atalhos.
 - 🌄 **Papel de parede** — papel ou uma foto sua, tema claro e escuro.
 - 📖 **Tema Papel** — o launcher inteiro como papel de verdade: creme, grão, tinta marrom e letra de livro.
-- 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda, resume o que está na sua tela e lembra da conversa por alguns minutos. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular).
+- 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda, resume o que está na sua tela e lembra da conversa por alguns minutos. Segure a pílula para falar e solte para mandar, como um walkie-talkie. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular), com dois modelos: um que pensa e um que ouve (gpt-4o-mini-transcribe, ou o reconhecimento do próprio celular).
 - 🖐️ **Controle de tela** — "manda pro João que eu chego às 8": o assistente usa os apps por você, passo a passo, com uma pílula mostrando o que está fazendo. Liga-se à mão na acessibilidade e se desliga sozinho quando um banco abre; bancos nunca são tocados.
 - 📍 **Rotinas** — o app do ônibus no ponto, o da catraca no trabalho: o launcher aprende no próprio celular e oferece com um toque.
 - 💾 **Backup** — gestos, papel de parede, preferências e listas num arquivo só.
