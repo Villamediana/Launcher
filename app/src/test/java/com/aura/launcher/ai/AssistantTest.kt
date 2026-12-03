@@ -1,0 +1,129 @@
+package com.aura.launcher.ai
+
+import android.content.Context
+import android.content.res.Resources
+import androidx.test.core.app.ApplicationProvider
+import com.aura.launcher.AuraApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class AssistantTest {
+
+    private val server = MockWebServer().apply { start() }
+    private val app: AuraApp get() = ApplicationProvider.getApplicationContext()
+
+    @After fun stop() = server.shutdown()
+
+    private fun sse(vararg events: String) = MockResponse()
+        .setHeader("Content-Type", "text/event-stream")
+        .setBody(events.joinToString("") { "data: $it\n\n" })
+
+    private val host = object : AssistHost {
+        override val context: Context get() = app
+        var closed = false
+        override fun close() { closed = true }
+    }
+
+    private fun assistant(tools: List<AssistTool> = emptyList()) = Assistant(
+        app = app,
+        scope = CoroutineScope(Dispatchers.Unconfined),
+        foundry = { FoundryClient({ server.url("/").toString() }, { "k" }) },
+        config = { AiConfig("x", true, "dep", "gpt-6-luna") },
+        tools = { tools },
+    )
+
+    private fun waitDone(a: Assistant) = runBlocking {
+        withTimeout(10_000) { a.state.first { s -> s.working == null && s.turns.lastOrNull()?.done == true } }
+    }
+
+    @Test fun answerWithPicturesAndSources() {
+        server.enqueue(sse(
+            """{"type":"response.web_search_call.searching"}""",
+            """{"type":"response.output_item.done","item":{"type":"web_search_call","results":[{"type":"image_result","image_url":"https://a/1.jpg","thumbnail_url":"https://t/1","source_website_url":"https://a/p"}]}}""",
+            """{"type":"response.output_text.delta","delta":"Empate **0 a 0**."}""",
+            """{"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Empate **0 a 0**.","annotations":[{"type":"url_citation","url":"https://espn.com/x","title":"ESPN"},{"type":"url_citation","url":"https://a/1.jpg","title":"img"}]}]}}""",
+            """{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":5},"tool_usage":{"web_search":{"num_requests":1}}}}""",
+        ))
+        val a = assistant()
+        a.ask("Quem ganhou?", host)
+        val turn = waitDone(a).turns.single()
+        assertEquals("Empate **0 a 0**.", turn.answer)
+        assertEquals("https://t/1", turn.images.single().thumb)
+        assertEquals(listOf("https://espn.com/x"), turn.sources.map { it.url })
+        val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val tools = sent["tools"]!!.jsonArray.map { it.jsonObject["type"]!!.jsonPrimitive.content }
+        assertTrue("web_search" in tools)
+        val question = sent["input"]!!.jsonArray[1].jsonObject["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(question.startsWith("[") && question.endsWith("Quem ganhou?"))
+    }
+
+    @Test fun aFinalActionNeedsNoSecondRequest() {
+        server.enqueue(sse(
+            """{"type":"response.output_item.done","item":{"type":"function_call","name":"open_app","call_id":"c1","arguments":"{\"name\":\"Spotify\"}"}}""",
+            """{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":5}}}""",
+        ))
+        var ran = ""
+        val tool = object : AssistTool {
+            override val name = "open_app"
+            override val definition = Foundry.function("open_app", "x", JsonObject(emptyMap()), emptyList())
+            override val final = true
+            override fun label(args: JsonObject, res: Resources) = "Abrindo Spotify"
+            override suspend fun run(args: JsonObject, host: AssistHost): String {
+                ran = args["name"]!!.jsonPrimitive.content
+                return "ok"
+            }
+        }
+        val a = assistant(listOf(tool))
+        a.ask("abre o spotify", host)
+        val turn = waitDone(a).turns.single()
+        assertEquals("Spotify", ran)
+        assertEquals(listOf("Abrindo Spotify"), turn.steps)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun aToolResultGoesBackToTheModel() {
+        server.enqueue(sse(
+            """{"type":"response.output_item.done","item":{"type":"function_call","name":"look","call_id":"c9","arguments":"{}"}}""",
+            """{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":5}}}""",
+        ))
+        server.enqueue(sse(
+            """{"type":"response.output_text.delta","delta":"São 3 eventos."}""",
+            """{"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"São 3 eventos."}]}}""",
+            """{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":5}}}""",
+        ))
+        val tool = object : AssistTool {
+            override val name = "look"
+            override val definition = Foundry.function("look", "x", JsonObject(emptyMap()), emptyList())
+            override fun label(args: JsonObject, res: Resources) = "Olhando a agenda"
+            override suspend fun run(args: JsonObject, host: AssistHost) = "ok: 3 eventos"
+        }
+        val a = assistant(listOf(tool))
+        a.ask("o que tenho hoje?", host)
+        val turn = waitDone(a).turns.single()
+        assertEquals("São 3 eventos.", turn.answer.trim())
+        server.takeRequest()
+        val second = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val last = second["input"]!!.jsonArray.last().jsonObject
+        assertEquals("function_call_output", last["type"]!!.jsonPrimitive.content)
+        assertEquals("c9", last["call_id"]!!.jsonPrimitive.content)
+    }
+}

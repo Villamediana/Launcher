@@ -92,6 +92,15 @@ fun AuraRoot(
             }
         }
 
+        // The assistant's "set me up" lands here.
+        val settingsAsked by app.openSettings.collectAsState()
+        LaunchedEffect(settingsAsked) {
+            if (settingsAsked) {
+                app.openSettings.value = false
+                settingsPanel.open()
+            }
+        }
+
         val wallpaper = rememberWallpaperBitmap(settings.wallpaperPath)
 
         // Keep the pre-DataStore mirror in step with the setting, so the next

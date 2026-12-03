@@ -244,4 +244,18 @@
     <string name="ai_spent_line">%1$s tokens · %2$d%% do cache · %3$d buscas</string>
     <string name="ai_spent_today">Hoje</string>
     <string name="ai_spent_total">Desde o começo</string>
+    <string name="assist_tap_to_talk">Toque para falar</string>
+    <string name="assist_done_talking">Pronto</string>
+    <string name="assist_thinking">Pensando…</string>
+    <string name="assist_searching">Buscando na web…</string>
+    <string name="assist_acting">Fazendo…</string>
+    <string name="assist_type">Digitar</string>
+    <string name="assist_type_hint">Pergunte qualquer coisa</string>
+    <string name="assist_send">Enviar</string>
+    <string name="assist_sources">Fontes</string>
+    <string name="assist_not_ready_title">O assistente precisa do seu Foundry</string>
+    <string name="assist_not_ready">Coloque o endpoint e a chave em Ajustes › Assistente e escolha um modelo.</string>
+    <string name="assist_open_settings">Abrir Ajustes</string>
+    <string name="ai_default_title">Usar como assistente do celular</string>
+    <string name="ai_default_hint">Em Apps padrão › Assistente digital, escolha o Launcher. Aí o botão ou gesto de assistente abre a pílula por cima de qualquer app.</string>
 </resources>

@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
 
         app.permissionRequester = requestPermission
 
+        takeSettingsRequest(intent)
         setContent {
             val settings by app.currentSettings.collectAsState()
             val loaded by app.settingsLoaded.collectAsState()
@@ -225,6 +226,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        takeSettingsRequest(intent)
+    }
+
+    private fun takeSettingsRequest(intent: Intent?) {
+        if (intent?.getStringExtra(EXTRA_OPEN_SETTINGS) != null) {
+            app.openSettings.value = true
+            intent.removeExtra(EXTRA_OPEN_SETTINGS)
+        }
     }
 
     override fun onDestroy() {
@@ -239,5 +248,10 @@ class MainActivity : ComponentActivity() {
         pendingPermission?.complete(false)
         pendingPermission = null
         super.onDestroy()
+    }
+
+    companion object {
+        /** Opens Settings on arrival (the assistant's "set me up" button). */
+        const val EXTRA_OPEN_SETTINGS = "open_settings"
     }
 }

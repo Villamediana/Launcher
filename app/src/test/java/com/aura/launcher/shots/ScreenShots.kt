@@ -105,6 +105,49 @@ class ScreenShots {
         save(name)
     }
 
+    private fun assist(name: String, state: com.aura.launcher.ai.AssistState, ear: com.aura.launcher.assist.Ear, notReady: Boolean = false) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                AuraRoot(app = app, settings = settings(ThemeMode.PAPER))
+                AuraTheme(mode = ThemeMode.PAPER) {
+                    com.aura.launcher.assist.AssistScreen(state, ear, notReady, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        save(name)
+    }
+
+    private val answered = com.aura.launcher.ai.AssistState(
+        turns = listOf(
+            com.aura.launcher.ai.Turn(
+                question = "Quem ganhou o último jogo do Flamengo?",
+                answer = "O último jogo foi ontem, **2 de dezembro**, contra a Chapecoense: **empate em 0 a 0**, então ninguém ganhou. ([ge.globo.com](https://ge.globo.com/x))\n\n- O Flamengo segue em **2º** na tabela\n- Próximo jogo: **domingo, 16h**, contra o Palmeiras",
+                sources = listOf(
+                    com.aura.launcher.ai.Source("ge", "https://ge.globo.com/x"),
+                    com.aura.launcher.ai.Source("ESPN", "https://www.espn.com/y"),
+                ),
+                images = listOf(
+                    com.aura.launcher.ai.WebImage("http://127.0.0.1:1/a", "a", "a", ""),
+                    com.aura.launcher.ai.WebImage("http://127.0.0.1:1/b", "b", "b", ""),
+                    com.aura.launcher.ai.WebImage("http://127.0.0.1:1/c", "c", "c", ""),
+                ),
+                done = true,
+            ),
+        ),
+    )
+
+    @Test fun assist_listening() = assist("31_assistente_ouvindo", com.aura.launcher.ai.AssistState(), com.aura.launcher.assist.Ear(true, 0.6f, "quem ganhou o último jogo do"))
+    @Test fun assist_searching() = assist(
+        "32_assistente_buscando",
+        com.aura.launcher.ai.AssistState(listOf(com.aura.launcher.ai.Turn("Quem ganhou o último jogo do Flamengo?")), com.aura.launcher.ai.Working.SEARCHING),
+        com.aura.launcher.assist.Ear(),
+    )
+    @Test fun assist_answer() = assist("33_assistente_resposta", answered, com.aura.launcher.assist.Ear())
+    @Test fun assist_setup() = assist("34_assistente_sem_chave", com.aura.launcher.ai.AssistState(), com.aura.launcher.assist.Ear(), notReady = true)
+    @Test fun paper_ai() = page(ThemeMode.PAPER, "18_papel_assistente", "Assistente")
+
     @Test fun onboarding_1() = onboarding(0, "21_onboarding_1_idioma")
     @Test fun onboarding_2() = onboarding(1, "22_onboarding_2_boas_vindas")
     @Test fun onboarding_3() = onboarding(2, "23_onboarding_3_tela_inicial")

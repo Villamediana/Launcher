@@ -52,6 +52,9 @@ class AuraApp : Application() {
         com.aura.launcher.ai.FoundryClient(ai, onUsage = ai::addUsage)
     }
 
+    /** Set when something outside the home screen (the assistant) asks for Settings to open. */
+    val openSettings = MutableStateFlow(false)
+
     /** Latest settings, readable synchronously from non-suspending call sites. */
     val currentSettings = MutableStateFlow(Settings())
 

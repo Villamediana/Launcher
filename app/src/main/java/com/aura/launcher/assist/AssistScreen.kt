@@ -1,0 +1,516 @@
+package com.aura.launcher.assist
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aura.launcher.R
+import com.aura.launcher.ai.AssistState
+import com.aura.launcher.ai.Source
+import com.aura.launcher.ai.Turn
+import com.aura.launcher.ai.WebImage
+import com.aura.launcher.ai.Working
+import com.aura.launcher.ui.theme.Aura
+import com.aura.launcher.ui.theme.PaperTexture
+import kotlin.math.PI
+import kotlin.math.sin
+
+/** What the microphone is doing, for the pill. */
+data class Ear(val listening: Boolean = false, val level: Float = 0f, val partial: String = "")
+
+/**
+ * The assistant over whatever app was in front: a pill at the bottom that
+ * listens (waves that follow the voice), and above it a card with the answer —
+ * pictures first, then the text, then where it came from.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AssistScreen(
+    state: AssistState,
+    ear: Ear,
+    notReady: Boolean,
+    onTalk: () -> Unit,
+    onStopTalking: () -> Unit,
+    onSend: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onSetup: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val colors = Aura.colors
+    var typing by remember { mutableStateOf(false) }
+    val hasCard = state.turns.isNotEmpty() || notReady
+    val scrim by animateFloatAsState(if (hasCard) 0.32f else 0.12f, tween(260), label = "scrim")
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrim))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AnimatedVisibility(
+                visible = hasCard,
+                enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) { it / 3 },
+                exit = fadeOut(tween(150)) + slideOutVertically { it / 4 },
+            ) {
+                AnswerCard(
+                    state = state,
+                    notReady = notReady,
+                    onOpen = onOpen,
+                    onSetup = onSetup,
+                    modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp),
+                )
+            }
+            if (hasCard) Spacer(Modifier.height(12.dp))
+            if (ear.listening && ear.partial.isNotBlank()) {
+                Text(
+                    ear.partial,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.ink,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(bottom = 10.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surfaceRaised)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+            if (typing && !notReady) {
+                TypeBar(onSend = { onSend(it); typing = false }, onVoice = { typing = false; onTalk() })
+            } else {
+                Pill(
+                    ear = ear,
+                    working = state.working,
+                    onTalk = onTalk,
+                    onStopTalking = onStopTalking,
+                    onType = { typing = true },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Pill(
+    ear: Ear,
+    working: Working?,
+    onTalk: () -> Unit,
+    onStopTalking: () -> Unit,
+    onType: () -> Unit,
+) {
+    val colors = Aura.colors
+    val ink = colors.ink
+    val paper = colors.paper
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 600f))
+            .height(52.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .background(ink)
+            .padding(horizontal = 8.dp),
+    ) {
+        when {
+            ear.listening -> {
+                Spacer(Modifier.width(10.dp))
+                Waves(level = ear.level, color = paper, modifier = Modifier.width(132.dp).height(28.dp))
+                Spacer(Modifier.width(8.dp))
+                RoundButton(Icons.Rounded.Check, stringResource(R.string.assist_done_talking), paper, ink, onStopTalking)
+            }
+            working != null -> {
+                Spacer(Modifier.width(14.dp))
+                Breathing(color = paper, modifier = Modifier.width(44.dp).height(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(
+                        when (working) {
+                            Working.THINKING -> R.string.assist_thinking
+                            Working.SEARCHING -> R.string.assist_searching
+                            Working.ACTING -> R.string.assist_acting
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = paper,
+                )
+                Spacer(Modifier.width(16.dp))
+            }
+            else -> {
+                RoundButton(Icons.Rounded.Keyboard, stringResource(R.string.assist_type), paper.copy(alpha = 0.7f), Color.Transparent, onType)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(onClick = onTalk)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Rounded.Mic, null, tint = paper, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.assist_tap_to_talk), style = MaterialTheme.typography.bodyMedium, color = paper)
+                }
+                Spacer(Modifier.width(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, tint: Color, background: Color, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(background)
+            .clickable(onClick = onClick),
+    ) {
+        Icon(icon, description, tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * The voice as bars: each one a sine running across the pill, its height
+ * following how loud the person is. Never quite flat while listening, so the
+ * pill reads as awake.
+ */
+@Composable
+private fun Waves(level: Float, color: Color, modifier: Modifier) {
+    val loud by animateFloatAsState(level, spring(dampingRatio = 0.6f, stiffness = 300f), label = "loud")
+    val phase by rememberInfiniteTransition(label = "waves").animateFloat(
+        0f, (2 * PI).toFloat(), infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "phase",
+    )
+    Canvas(modifier) {
+        val bars = 21
+        val gap = size.width / bars
+        val w = gap * 0.42f
+        for (i in 0 until bars) {
+            val x = i * gap + gap / 2
+            val centre = 1f - kotlin.math.abs(i - bars / 2f) / (bars / 2f)
+            val wave = (sin(phase + i * 0.55f) + 1f) / 2f
+            val h = size.height * (0.12f + (0.18f + 0.7f * loud) * (0.35f + 0.65f * wave) * (0.35f + 0.65f * centre))
+            drawRoundRect(
+                color = color.copy(alpha = 0.55f + 0.45f * centre),
+                topLeft = Offset(x - w / 2, (size.height - h) / 2),
+                size = Size(w, h),
+                cornerRadius = CornerRadius(w / 2, w / 2),
+            )
+        }
+    }
+}
+
+/** Three dots breathing: working, nothing to show yet. */
+@Composable
+private fun Breathing(color: Color, modifier: Modifier) {
+    val t by rememberInfiniteTransition(label = "breath").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Restart), label = "t",
+    )
+    Canvas(modifier) {
+        val r = size.height / 4.5f
+        for (i in 0 until 3) {
+            val p = ((t - i * 0.18f + 1f) % 1f)
+            val lift = sin(p * PI).toFloat()
+            drawCircle(
+                color = color.copy(alpha = 0.35f + 0.65f * lift),
+                radius = r * (0.8f + 0.35f * lift),
+                center = Offset(size.width * (0.2f + 0.3f * i), size.height / 2 - lift * size.height * 0.18f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TypeBar(onSend: (String) -> Unit, onVoice: () -> Unit) {
+    val colors = Aura.colors
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.hairline, RoundedCornerShape(26.dp))
+            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+    ) {
+        Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            if (text.isEmpty()) Text(stringResource(R.string.assist_type_hint), style = MaterialTheme.typography.bodyLarge, color = colors.inkFaint)
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
+                cursorBrush = SolidColor(colors.accent),
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend(text) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        }
+        if (text.isBlank()) {
+            RoundButton(Icons.Rounded.Mic, stringResource(R.string.assist_tap_to_talk), colors.ink, Color.Transparent, onVoice)
+        } else {
+            RoundButton(Icons.Rounded.ArrowUpward, stringResource(R.string.assist_send), colors.paper, colors.ink) { onSend(text) }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AnswerCard(
+    state: AssistState,
+    notReady: Boolean,
+    onOpen: (String) -> Unit,
+    onSetup: () -> Unit,
+    modifier: Modifier,
+) {
+    val colors = Aura.colors
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    val last = state.turns.lastOrNull()
+    // Follows the answer as it is written; a card that only grows to fit.
+    LaunchedEffect(state.turns.size, last?.answer?.length, last?.images?.size, scroll.maxValue) {
+        scroll.animateScrollTo(scroll.maxValue)
+    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.hairline, RoundedCornerShape(28.dp)),
+    ) {
+        if (notReady) {
+            Column(Modifier.padding(22.dp)) {
+                Text(stringResource(R.string.assist_not_ready_title), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.assist_not_ready), style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    stringResource(R.string.assist_open_settings),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.paper,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.ink)
+                        .clickable(onClick = onSetup)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+        } else {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+                modifier = Modifier
+                    .verticalScroll(scroll)
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+            ) {
+                state.turns.forEachIndexed { i, turn ->
+                    TurnView(turn, working = if (i == state.turns.lastIndex) state.working else null, onOpen = onOpen)
+                }
+            }
+        }
+        Box(Modifier.matchParentSize()) { PaperTexture() }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TurnView(turn: Turn, working: Working?, onOpen: (String) -> Unit) {
+    val colors = Aura.colors
+    Column {
+        Text(
+            turn.question,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 27.sp),
+            color = colors.ink,
+        )
+        if (turn.steps.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                turn.steps.forEach { Chip("✓ $it") }
+            }
+        }
+        if (turn.images.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Images(turn.images, onOpen)
+        }
+        val answer = Markdown.clean(turn.answer).trim()
+        if (answer.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            MarkdownText(turn.answer)
+        } else if (working != null && turn.error == null) {
+            Spacer(Modifier.height(14.dp))
+            Shimmer()
+        }
+        turn.error?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.danger)
+        }
+        if (turn.sources.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Sources(turn.sources, onOpen)
+        }
+    }
+}
+
+@Composable
+private fun Images(images: List<WebImage>, onOpen: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(images, key = { it.full }) { image ->
+            NetImage(
+                image.thumb,
+                Modifier
+                    .height(112.dp)
+                    .width(if (images.size == 1) 260.dp else 150.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onOpen(image.page) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Sources(sources: List<Source>, onOpen: (String) -> Unit) {
+    val colors = Aura.colors
+    Column {
+        Text(
+            stringResource(R.string.assist_sources),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.inkFaint,
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            sources.take(6).forEachIndexed { i, s ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.paperDeep)
+                        .clickable { onOpen(s.url) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text("${i + 1}", style = MaterialTheme.typography.labelSmall, color = colors.inkFaint, fontFamily = FontFamily.Monospace)
+                    Spacer(Modifier.width(6.dp))
+                    Text(domainOf(s.url), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(text: String) {
+    val colors = Aura.colors
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.inkMuted,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.paperDeep)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
+/** Grey lines where the answer is about to be. */
+@Composable
+private fun Shimmer() {
+    val colors = Aura.colors
+    val t by rememberInfiniteTransition(label = "shimmer").animateFloat(
+        0.35f, 0.8f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "a",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(1f, 0.92f, 0.6f).forEach { w ->
+            Box(
+                Modifier
+                    .fillMaxWidth(w)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(colors.hairline.copy(alpha = t)),
+            )
+        }
+    }
+}
+
+internal fun domainOf(url: String): String =
+    runCatching { java.net.URI(url).host.removePrefix("www.") }.getOrNull() ?: url

@@ -1,0 +1,329 @@
+package com.aura.launcher.ai
+
+import android.content.Context
+import android.content.res.Resources
+import android.location.Geocoder
+import android.util.Log
+import com.aura.launcher.AuraApp
+import com.aura.launcher.data.Locator
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** A page the answer leaned on. */
+data class Source(val title: String, val url: String)
+
+/** A picture the web search found: a small one to show, the page it came from. */
+data class WebImage(val thumb: String, val full: String, val page: String, val caption: String)
+
+/** One question and everything that came back for it. */
+data class Turn(
+    val question: String,
+    val answer: String = "",
+    val sources: List<Source> = emptyList(),
+    val images: List<WebImage> = emptyList(),
+    /** What was done on the phone, in words ("Abrindo Spotify"). */
+    val steps: List<String> = emptyList(),
+    val done: Boolean = false,
+    val error: String? = null,
+)
+
+enum class Working { THINKING, SEARCHING, ACTING }
+
+data class AssistState(val turns: List<Turn> = emptyList(), val working: Working? = null)
+
+/** What a tool may do to the screen it was called from. */
+interface AssistHost {
+    val context: Context
+    /** Steps aside: the card closes (an app is opening, the screen agent takes over). */
+    fun close()
+}
+
+/**
+ * Something the model can do on the phone.
+ *
+ * [final]: once it ran there is nothing left for the model to add (an app
+ * opened, the torch went on), so no second request is made just to hear
+ * "done" — half the cost of the most common commands.
+ */
+interface AssistTool {
+    val name: String
+    val definition: JsonObject
+    val final: Boolean get() = false
+    /** The step as the person reads it, in the app's language. */
+    fun label(args: JsonObject, res: Resources): String
+    /** What happened, for the model ("ok: …" or "error: …"). */
+    suspend fun run(args: JsonObject, host: AssistHost): String
+}
+
+/** Every function the assistant has. Each feature adds its own line. */
+object AssistToolbox {
+    fun all(app: AuraApp): List<AssistTool> = buildList {
+    }
+}
+
+/**
+ * One assistant session: the card that opened over whatever app was in
+ * front, and the questions asked in it.
+ *
+ * Stateless towards the API (`store: false`): every request carries the
+ * fixed instructions first, then a compact history, then the question with
+ * the date and place in front of it. Only the instructions and the tool list
+ * are the same every time, and only they are marked for the cache.
+ */
+class Assistant(
+    private val app: AuraApp,
+    private val scope: CoroutineScope,
+    private val foundry: () -> FoundryClient = { app.foundry },
+    private val config: () -> AiConfig = { app.ai.config.value },
+    private val tools: () -> List<AssistTool> = { AssistToolbox.all(app) },
+) {
+
+    private val _state = MutableStateFlow(AssistState())
+    val state: StateFlow<AssistState> = _state.asStateFlow()
+
+    /** Earlier questions and answers, as plain messages (no tool traffic). */
+    private val past = ArrayList<JsonObject>()
+    private var job: Job? = null
+
+    val ready: Boolean get() = config().ready
+
+    fun ask(question: String, host: AssistHost) {
+        val q = question.trim()
+        if (q.isEmpty()) return
+        job?.cancel()
+        _state.update { it.copy(turns = it.turns + Turn(q), working = Working.THINKING) }
+        job = scope.launch {
+            try {
+                run(q, host)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Question failed", e)
+                edit { it.copy(error = e.message ?: e.javaClass.simpleName, done = true) }
+            } finally {
+                _state.update { it.copy(working = null) }
+                edit { it.copy(done = true) }
+            }
+        }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        _state.update { it.copy(working = null) }
+    }
+
+    private fun edit(block: (Turn) -> Turn) = _state.update { s ->
+        if (s.turns.isEmpty()) s else s.copy(turns = s.turns.dropLast(1) + block(s.turns.last()))
+    }
+
+    private suspend fun run(question: String, host: AssistHost) {
+        val config = config()
+        val tools = tools()
+        val byName = tools.associateBy { it.name }
+        val toolJson = buildJsonArray {
+            tools.forEach { add(it.definition) }
+            add(WEB_SEARCH)
+        }
+        val res = host.context.resources
+        val turn = ArrayList<JsonElement>()
+        turn += Foundry.userText(contextLine(host.context) + "\n" + question)
+
+        repeat(MAX_ROUNDS) { round ->
+            _state.update { it.copy(working = Working.THINKING) }
+            if (round > 0) edit { t -> if (t.answer.isNotEmpty() && !t.answer.endsWith("\n")) t.copy(answer = t.answer + "\n\n") else t }
+            val body = Foundry.body(
+                config = config,
+                prefix = PROMPT,
+                input = past + turn,
+                tools = toolJson,
+                maxOutput = MAX_OUTPUT,
+                cacheKey = "launcher-assist",
+                include = listOf("web_search_call.results"),
+            )
+            val reply = foundry().respond(body) { event ->
+                when (event) {
+                    is StreamEvent.Text -> edit { it.copy(answer = it.answer + event.delta) }
+                    StreamEvent.Searching -> _state.update { it.copy(working = Working.SEARCHING) }
+                    is StreamEvent.Item -> Unit
+                }
+            }
+            val images = reply.output.filter { it.str("type") == "web_search_call" }.flatMap(::imagesOf)
+            val sources = reply.output.filter { it.str("type") == "message" }.flatMap(::sourcesOf)
+            if (images.isNotEmpty() || sources.isNotEmpty()) edit { t ->
+                t.copy(
+                    images = (t.images + images).distinctBy { it.full }.take(MAX_IMAGES),
+                    sources = (t.sources + sources).distinctBy { it.url },
+                )
+            }
+            // Replayed in the next request of this turn. The search results
+            // themselves are dropped: the model cannot use them again anyway.
+            turn += reply.output.map { item ->
+                if (item.str("type") == "web_search_call") JsonObject(item - "results") else item
+            }
+
+            val calls = reply.calls
+            if (calls.isEmpty()) {
+                finish(question)
+                return
+            }
+            _state.update { it.copy(working = Working.ACTING) }
+            var allFinal = true
+            for (call in calls) {
+                val name = call.str("name").orEmpty()
+                val args = runCatching { Json.parseToJsonElement(call.str("arguments") ?: "{}").jsonObject }
+                    .getOrDefault(JsonObject(emptyMap()))
+                val tool = byName[name]
+                val output = if (tool == null) {
+                    allFinal = false
+                    "error: no tool named $name"
+                } else {
+                    edit { it.copy(steps = it.steps + tool.label(args, res)) }
+                    if (!tool.final) allFinal = false
+                    runCatching { tool.run(args, host) }.getOrElse { "error: ${it.message}" }
+                        .also { if (!it.startsWith("ok")) allFinal = false }
+                }
+                turn += Foundry.callOutput(call.str("call_id").orEmpty(), output)
+            }
+            // An action that leaves nothing to say: no second request. Only
+            // when nothing was searched in the same breath without saying it.
+            val searched = reply.output.any { it.str("type") == "web_search_call" }
+            if (allFinal && (reply.text.isNotBlank() || !searched)) {
+                finish(question)
+                return
+            }
+        }
+        finish(question)
+    }
+
+    /** Keeps the turn as two plain messages for follow-ups, and only the last few. */
+    private fun finish(question: String) {
+        val answer = _state.value.turns.lastOrNull()?.answer.orEmpty()
+        past += Foundry.userText(question)
+        past += buildJsonObject {
+            put("type", "message")
+            put("role", "assistant")
+            put("content", buildJsonArray {
+                add(buildJsonObject { put("type", "output_text"); put("text", answer.ifBlank { "(ok)" }) })
+            })
+        }
+        while (past.size > MAX_PAST_MESSAGES) past.removeAt(0)
+    }
+
+    /** "[quarta-feira, 3 de dezembro de 2026, 10:41 · America/Sao_Paulo · Vila Mariana, São Paulo]" */
+    private suspend fun contextLine(context: Context): String {
+        val now = ZonedDateTime.now()
+        val locale = Locale.getDefault()
+        val date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", locale))
+        val place = placeName(context)
+        return "[" + listOfNotNull(date, now.zone.id, place).joinToString(" · ") + "]"
+    }
+
+    private suspend fun placeName(context: Context): String? {
+        cachedPlace?.let { (at, name) -> if (System.currentTimeMillis() - at < PLACE_TTL_MS) return name }
+        val location = Locator.lastKnown(context) ?: return null
+        val name = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(2_500) {
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    Geocoder(context, Locale.getDefault()).getFromLocation(location.latitude, location.longitude, 1)
+                        ?.firstOrNull()
+                        ?.let { a -> listOfNotNull(a.subLocality, a.locality ?: a.subAdminArea, a.adminArea, a.countryCode).distinct().joinToString(", ") }
+                }.getOrNull()
+            }
+        } ?: String.format(Locale.US, "%.3f, %.3f", location.latitude, location.longitude)
+        cachedPlace = System.currentTimeMillis() to name
+        return name
+    }
+
+    companion object {
+        private const val TAG = "Assistant"
+        private const val MAX_ROUNDS = 6
+        private const val MAX_OUTPUT = 1600
+        private const val MAX_IMAGES = 6
+        private const val MAX_PAST_MESSAGES = 8
+        private const val PLACE_TTL_MS = 20 * 60 * 1000L
+        @Volatile private var cachedPlace: Pair<Long, String>? = null
+
+        /** Text and pictures from one search, never more than a few results of each. */
+        val WEB_SEARCH: JsonObject = buildJsonObject {
+            put("type", "web_search")
+            put("search_content_types", JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("image"), kotlinx.serialization.json.JsonPrimitive("text"))))
+            putJsonObject("image_settings") { put("max_results", 6) }
+        }
+
+        fun imagesOf(call: JsonObject): List<WebImage> =
+            (call["results"] as? JsonArray).orEmpty().mapNotNull { r ->
+                val o = r as? JsonObject ?: return@mapNotNull null
+                if (o.str("type") != "image_result") return@mapNotNull null
+                val full = o.str("image_url") ?: return@mapNotNull null
+                WebImage(
+                    thumb = o.str("thumbnail_url") ?: full,
+                    full = full,
+                    page = o.str("source_website_url") ?: full,
+                    caption = o.str("caption").orEmpty(),
+                )
+            }
+
+        fun sourcesOf(message: JsonObject): List<Source> =
+            (message["content"] as? JsonArray).orEmpty().flatMap { c ->
+                ((c as? JsonObject)?.get("annotations") as? JsonArray).orEmpty().mapNotNull { a ->
+                    val o = a as? JsonObject ?: return@mapNotNull null
+                    if (o.str("type") != "url_citation") return@mapNotNull null
+                    val url = o.str("url") ?: return@mapNotNull null
+                    // An image link is shown as an image, not as a source.
+                    if (Regex("""\.(jpe?g|png|webp|gif)(\?|$)""", RegexOption.IGNORE_CASE).containsMatchIn(url)) return@mapNotNull null
+                    Source(o.str("title").orEmpty().ifBlank { url }, url)
+                }
+            }
+
+        /**
+         * The fixed instructions. Identical on every request, so they are what
+         * the prompt cache keeps; anything that changes (date, place, the
+         * question) goes in the message instead.
+         */
+        val PROMPT = """
+You are the assistant built into the person's Android launcher. They open you with the phone's assistant button, say something short, and read your answer in a small card over whatever app they were using.
+
+Language: answer in the language the person used in their last message (Portuguese, Spanish, English or any other). Never switch languages on your own.
+
+How to answer:
+- Lead with the answer itself in one or two sentences; add details only when they help. It is a phone screen, not an essay.
+- Light Markdown only: **bold** for the key facts, "- " lists, "## " headings only when the answer really has sections. No tables. No code blocks unless asked.
+- Never put pictures in the text (no ![..](..), no image references): the pictures a search finds are shown by the app above your text.
+- When you used the web, cite inline as ([site](url)) right after the sentence it supports, at most one or two per paragraph.
+
+Web search:
+- Search when the answer depends on recent or local facts (news, scores, prices, opening hours, places near them, people, products) or when you are not sure. Do not search for what you know well (definitions, math, general how-to, small talk).
+- One focused search is usually enough. Use the place and time given in the message for "near me", "today", "tomorrow".
+
+Actions:
+- Your functions act on the phone. Call one only when the person asks for that action ("open X", "turn on the flashlight", "set a timer"). A question that merely mentions an app is not a request to open it.
+- When you also have something to say, write the text first and call the action last, in the same response.
+- If an action fails, say so in one short sentence.
+
+Every message from the person starts with a line in brackets: the current date and time, time zone and approximate place. Use it; do not repeat it back.
+""".trim()
+    }
+}

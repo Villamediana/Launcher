@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
@@ -120,6 +121,16 @@ internal fun AiSettings(app: AuraApp) {
     }
 
     Spacer(Modifier.height(10.dp))
+    val context = androidx.compose.ui.platform.LocalContext.current
+    PrimaryAction(
+        icon = Icons.Rounded.Mic,
+        label = stringResource(R.string.ai_default_title),
+        filled = false,
+        onClick = { openAssistantSettings(context) },
+    )
+    Hint(stringResource(R.string.ai_default_hint))
+
+    Spacer(Modifier.height(10.dp))
     GroupLabel(stringResource(R.string.ai_spent_title))
     SettingsGroup {
         SpentRow(stringResource(R.string.ai_spent_today), spent.today)
@@ -172,4 +183,20 @@ internal fun compact(n: Long): String = when {
     n >= 1_000_000 -> String.format(java.util.Locale.getDefault(), "%.1fM", n / 1_000_000.0)
     n >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fk", n / 1_000.0)
     else -> n.toString()
+}
+
+/** Where Android lets the person pick the digital assistant; names differ by brand, so a few tries. */
+private fun openAssistantSettings(context: android.content.Context) {
+    val tries = listOf(
+        android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS),
+        android.content.Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS"),
+        android.content.Intent(android.provider.Settings.ACTION_SETTINGS),
+    )
+    for (intent in tries) {
+        val ok = runCatching {
+            context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+        if (ok) return
+    }
 }
