@@ -4,12 +4,12 @@
 
 **Um launcher Android calmo.**
 
-Sem feed, sem assistente, sem barulho — só a sua tela inicial, do jeito que você desenhar.
+Sem feed, sem barulho — só a sua tela inicial, do jeito que você desenhar. E um assistente que só aparece quando você chama.
 
 ![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.2.3-222)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.0-222)
 
 </div>
 
@@ -28,7 +28,10 @@ Cada gesto abre um app, o que você escolher.
 - 🧩 **Widgets que você arrasta** — relógio, música tocando, agenda, notificações e mapa.
 - 🔎 **Gaveta que entende você** — busca tolerante a erro de digitação e acento, índice alfabético na borda, apps ocultos, apelidos e atalhos.
 - 🌄 **Papel de parede** — papel ou uma foto sua, tema claro e escuro.
-- 📖 **Tema Papel** — o launcher inteiro como uma tela de e-ink: só tinta e papel, letra de livro, sem animação, a página "pisca" ao trocar.
+- 📖 **Tema Papel** — o launcher inteiro como papel de verdade: creme, grão, tinta marrom e letra de livro.
+- 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular).
+- 🖐️ **Controle de tela** — "manda pro João que eu chego às 8": o assistente usa os apps por você, passo a passo, com uma pílula mostrando o que está fazendo. Liga só durante a tarefa; bancos nunca são tocados.
+- 📍 **Rotinas** — o app do ônibus no ponto, o da catraca no trabalho: o launcher aprende no próprio celular e oferece com um toque.
 - 💾 **Backup** — gestos, papel de parede, preferências e listas num arquivo só.
 - 🌍 **Português, español, English.**
 
@@ -74,10 +77,23 @@ app/src/main/java/com/aura/launcher/
   ui/drawer    gaveta de apps
   ui/settings  configurações
   ui/theme     temas e papel de parede
+  ai/          Foundry, assistente e funções do celular
+  assist/      a pílula e o cartão de resposta
+  control/     controle de tela (acessibilidade, só durante a tarefa)
+  routine/     rotinas por lugar e hora
 ```
 
 - `applicationId`: `com.villamediana.launcher` — o código Kotlin continua no pacote `com.aura.launcher`.
-- Nasceu do LauncherAI: é o mesmo launcher, com tudo que era de IA removido.
+- Nasceu do LauncherAI. A IA voltou em outra forma: só a sua conta do Foundry, chamadas sem estado e o prefixo fixo marcado para o cache (`ai/Foundry.kt`).
+
+### Assistente e economia
+
+- Responses API v1 (`/openai/v1/responses`), `store: false`, `max_output_tokens`.
+- Cache: instruções e ferramentas sempre iguais e primeiro; data, lugar e pergunta vão no fim. GPT-5.6+ recebe `prompt_cache_breakpoint` + `prompt_cache_options`; GPT-4.1 a 5.5, `prompt_cache_retention: 24h`; todos, `prompt_cache_key`. Medido no gpt-5.6-luna: 99% da entrada vem do cache a partir do segundo pedido.
+- Comando que só age (abrir app, lanterna, timer) é **uma** chamada só.
+- Controle de tela: a tela vai como lista de texto, não imagem; cada passo ≈ 800 tokens.
+- Para o controle de tela ligar e desligar sozinho (e os bancos não reclamarem), uma vez:
+  `adb shell pm grant com.villamediana.launcher android.permission.WRITE_SECURE_SETTINGS`
 
 ---
 
