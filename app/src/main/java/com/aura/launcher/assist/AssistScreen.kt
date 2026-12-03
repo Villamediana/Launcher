@@ -108,6 +108,8 @@ fun AssistScreen(
     onOpen: (String) -> Unit,
     onSetup: () -> Unit,
     onClose: () -> Unit,
+    /** The person started typing a question: a moment to get ready for it. */
+    onStartTyping: () -> Unit = {},
 ) {
     val colors = Aura.colors
     var typing by remember { mutableStateOf(false) }
@@ -167,7 +169,7 @@ fun AssistScreen(
                     working = state.working,
                     onTalk = onTalk,
                     onStopTalking = onStopTalking,
-                    onType = { typing = true },
+                    onType = { typing = true; onStartTyping() },
                 )
             }
         }

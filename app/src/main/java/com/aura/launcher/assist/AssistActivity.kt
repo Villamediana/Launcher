@@ -68,10 +68,12 @@ class AssistActivity : ComponentActivity(), AssistHost {
                         onOpen = ::openUrl,
                         onSetup = ::openSetup,
                         onClose = ::finish,
+                        onStartTyping = { assistant.warmCache() },
                     )
                 }
             }
         }
+        assistant.prepare(this)
         if (savedInstanceState == null && app.ai.config.value.ready) listen()
     }
 
@@ -88,7 +90,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
             return
         }
         assistant.cancel()
-        voice.start(onHeard = { assistant.ask(it, this) }, onNothing = { })
+        voice.start(onHeard = { assistant.ask(it, this) }, onNothing = { }, onSpeech = { assistant.warmCache() })
     }
 
     private fun openUrl(url: String) {

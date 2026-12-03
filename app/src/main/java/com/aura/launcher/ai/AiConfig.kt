@@ -57,6 +57,11 @@ class AiStore(context: Context) {
 
     fun setEffort(effort: Effort) = edit { putString(EFFORT, effort.name) }
 
+    /** When the assistant last sent its fixed instructions: is the prompt cache still warm? */
+    var lastAssistAt: Long
+        get() = prefs.getLong("assist_at", 0)
+        set(value) = prefs.edit().putLong("assist_at", value).apply()
+
     /** Tokens and searches, today and since the start, for the line under the model. */
     data class Spent(val today: Usage, val total: Usage)
 

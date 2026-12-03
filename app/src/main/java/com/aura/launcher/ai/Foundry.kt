@@ -310,6 +310,21 @@ class FoundryClient(
         throw last ?: FoundryError("Sem resposta")
     }
 
+    /**
+     * Opens the connection (DNS, TLS) ahead of the first request, with a
+     * request that needs no key and costs nothing. On a phone that is half a
+     * second to a second the first question no longer waits for.
+     */
+    fun warmConnection() {
+        val origin = Foundry.root(endpoint()) ?: return
+        runCatching {
+            http.newCall(Request.Builder().url(origin).head().build()).enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = Unit
+                override fun onResponse(call: Call, response: Response) = response.close()
+            })
+        }
+    }
+
     private suspend fun get(url: String): String {
         val request = Request.Builder().url(url).header("api-key", key()).get().build()
         http.newCall(request).await().use { res ->

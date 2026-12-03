@@ -100,6 +100,8 @@ class Assistant(
     private val foundry: () -> FoundryClient = { app.foundry },
     private val config: () -> AiConfig = { app.ai.config.value },
     private val tools: () -> List<AssistTool> = { AssistToolbox.all(app) },
+    private val lastSent: () -> Long = { app.ai.lastAssistAt },
+    private val markSent: (Long) -> Unit = { app.ai.lastAssistAt = it },
 ) {
 
     private val _state = MutableStateFlow(AssistState())
@@ -140,14 +142,57 @@ class Assistant(
         if (s.turns.isEmpty()) s else s.copy(turns = s.turns.dropLast(1) + block(s.turns.last()))
     }
 
+    /**
+     * The card just opened: what the first question needs is started while
+     * the person is still talking — the connection, and the place name.
+     */
+    fun prepare(context: Context) {
+        if (!ready) return
+        runCatching { foundry().warmConnection() }
+        scope.launch { runCatching { placeName(context.applicationContext) } }
+    }
+
+    private var warmed = false
+
+    /**
+     * The person started asking. If the prompt cache has gone cold (nothing
+     * sent for a while), a tiny request with the same fixed part warms it
+     * now, so the real question reads the instructions from the cache —
+     * about a second faster. It costs only what the real question would
+     * have paid to write the cache anyway, plus a few tokens.
+     */
+    fun warmCache() {
+        if (!ready || warmed) return
+        warmed = true
+        val now = System.currentTimeMillis()
+        if (now - lastSent() < CACHE_WARM_MS) return
+        markSent(now)
+        scope.launch {
+            runCatching { foundry().respond(body(config(), toolJson(tools()), listOf(Foundry.userText("ping")), maxOutput = 16)) }
+        }
+    }
+
+    private fun toolJson(tools: List<AssistTool>) = buildJsonArray {
+        tools.forEach { add(it.definition) }
+        add(WEB_SEARCH)
+    }
+
+    /** Every request of the assistant, the warm-up included: same fixed part, same cache. */
+    private fun body(config: AiConfig, tools: JsonArray, input: List<JsonElement>, maxOutput: Int = MAX_OUTPUT) = Foundry.body(
+        config = config,
+        prefix = PROMPT,
+        input = input,
+        tools = tools,
+        maxOutput = maxOutput,
+        cacheKey = "launcher-assist",
+        include = listOf("web_search_call.results"),
+    )
+
     private suspend fun run(question: String, host: AssistHost) {
         val config = config()
         val tools = tools()
         val byName = tools.associateBy { it.name }
-        val toolJson = buildJsonArray {
-            tools.forEach { add(it.definition) }
-            add(WEB_SEARCH)
-        }
+        val toolJson = toolJson(tools)
         val res = host.context.resources
         val turn = ArrayList<JsonElement>()
         turn += Foundry.userText(contextLine(host.context) + "\n" + question)
@@ -155,16 +200,8 @@ class Assistant(
         repeat(MAX_ROUNDS) { round ->
             _state.update { it.copy(working = Working.THINKING) }
             if (round > 0) edit { t -> if (t.answer.isNotEmpty() && !t.answer.endsWith("\n")) t.copy(answer = t.answer + "\n\n") else t }
-            val body = Foundry.body(
-                config = config,
-                prefix = PROMPT,
-                input = past + turn,
-                tools = toolJson,
-                maxOutput = MAX_OUTPUT,
-                cacheKey = "launcher-assist",
-                include = listOf("web_search_call.results"),
-            )
-            val reply = foundry().respond(body) { event ->
+            markSent(System.currentTimeMillis())
+            val reply = foundry().respond(body(config, toolJson, past + turn)) { event ->
                 when (event) {
                     is StreamEvent.Text -> edit { it.copy(answer = it.answer + event.delta) }
                     StreamEvent.Searching -> _state.update { it.copy(working = Working.SEARCHING) }
@@ -266,6 +303,8 @@ class Assistant(
         private const val MAX_IMAGES = 6
         private const val MAX_PAST_MESSAGES = 8
         private const val PLACE_TTL_MS = 20 * 60 * 1000L
+        /** The cache keeps the fixed part 30 minutes; past this it may be gone. */
+        private const val CACHE_WARM_MS = 25 * 60 * 1000L
         @Volatile private var cachedPlace: Pair<Long, String>? = null
 
         /** Text and pictures from one search, never more than a few results of each. */

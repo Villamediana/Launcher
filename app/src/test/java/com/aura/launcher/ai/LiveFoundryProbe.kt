@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,5 +93,53 @@ class LiveFoundryProbe {
             println("PROBE screen → " + reply.calls.joinToString { "${it.str("name")}${it.str("arguments")}" } +
                 " usage in ${reply.usage.input}/cached ${reply.usage.cached}/out ${reply.usage.output}")
         }
+    }
+    /** Latency of the knobs that could make it faster: verbosity, reasoning effort. */
+    @Test fun speed() {
+        assumeTrue(key != null && url != null)
+        val client = FoundryClient({ url!! }, { key })
+        fun timed(label: String, body: JsonObject) {
+            val t0 = System.nanoTime()
+            var first = 0L
+            val reply = runBlocking { client.respond(body) { if (first == 0L && it is StreamEvent.Text) first = System.nanoTime() } }
+            val total = (System.nanoTime() - t0) / 1_000_000
+            val ttft = if (first == 0L) -1 else (first - t0) / 1_000_000
+            println("PROBE speed $label: total ${total}ms first ${ttft}ms out ${reply.usage.output} → " +
+                (reply.calls.joinToString { "${it.str("name")}${it.str("arguments")}" }.ifEmpty { reply.text.take(80).replace("\n", " ") }))
+        }
+        val cfg = AiConfig(url!!, true, model, model)
+        val ask = Foundry.body(cfg, Assistant.PROMPT, listOf(Foundry.userText("[quarta, 3 dez 2026, 18:00 · America/Sao_Paulo · São Paulo]\nqual a capital da Austrália e por que não é Sydney?")),
+            kotlinx.serialization.json.JsonArray(emptyList()), 1600, "launcher-assist")
+        val verbose = kotlinx.serialization.json.buildJsonObject { put("verbosity", kotlinx.serialization.json.JsonPrimitive("low")) }
+        repeat(2) {
+            timed("ask/plain", ask)
+            timed("ask/verbosity-low", JsonObject(ask + ("text" to verbose)))
+        }
+        val screen = com.aura.launcher.control.Screen("WhatsApp", "com.whatsapp", com.aura.launcher.control.FakeScreens.chats(), false, 1080, 2400)
+        val step = Foundry.body(cfg, com.aura.launcher.control.ScreenAgent.PROMPT,
+            listOf(com.aura.launcher.control.ScreenAgent.turn("manda pro João que eu chego às 8", listOf("1. open_app name=WhatsApp → ok"), screen, 2, null)),
+            com.aura.launcher.control.ScreenAgent.TOOLS, 700, "launcher-screen")
+        for (effort in listOf("low", "none", "minimal")) repeat(2) {
+            val r = kotlinx.serialization.json.buildJsonObject { put("effort", kotlinx.serialization.json.JsonPrimitive(effort)) }
+            runCatching { timed("screen/$effort", JsonObject(step + ("reasoning" to r) + ("text" to verbose))) }
+                .onFailure { println("PROBE speed screen/$effort failed: ${it.message}") }
+        }
+    }
+    /** Does a tiny request made while the person talks leave the cache warm for the real one? */
+    @Test fun warmUp() {
+        assumeTrue(key != null && url != null)
+        val client = FoundryClient({ url!! }, { key })
+        val app: AuraApp = ApplicationProvider.getApplicationContext()
+        val tools = kotlinx.serialization.json.buildJsonArray { (PhoneTools.all(app) + ScreenTool(app)).forEach { add(it.definition) }; add(Assistant.WEB_SEARCH) }
+        val cfg = AiConfig(url!!, true, model, model)
+        val cacheKey = "probe-warm-" + System.currentTimeMillis()
+        fun body(text: String, max: Int) = Foundry.body(cfg, Assistant.PROMPT, listOf(Foundry.userText(text)), tools, max, cacheKey, listOf("web_search_call.results"))
+        val t0 = System.nanoTime()
+        val warm = runCatching { runBlocking { client.respond(body("ping", 16)) } }
+        println("PROBE warm took ${(System.nanoTime() - t0) / 1_000_000}ms usage=${warm.getOrNull()?.usage} err=${warm.exceptionOrNull()?.message}")
+        Thread.sleep(500)
+        val t1 = System.nanoTime()
+        val real = runBlocking { client.respond(body("[quarta, 3 dez 2026, 18:00]\nquanto é 17 vezes 23?", 1600)) }
+        println("PROBE warm→real took ${(System.nanoTime() - t1) / 1_000_000}ms usage=${real.usage} text=${real.text.take(40)}")
     }
 }

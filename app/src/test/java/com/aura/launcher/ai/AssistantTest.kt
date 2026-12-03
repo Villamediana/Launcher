@@ -43,12 +43,16 @@ class AssistantTest {
         override fun close() { closed = true }
     }
 
+    private var sentAt = 0L
+
     private fun assistant(tools: List<AssistTool> = emptyList()) = Assistant(
         app = app,
         scope = CoroutineScope(Dispatchers.Unconfined),
         foundry = { FoundryClient({ server.url("/").toString() }, { "k" }) },
         config = { AiConfig("x", true, "dep", "gpt-6-luna") },
         tools = { tools },
+        lastSent = { sentAt },
+        markSent = { sentAt = it },
     )
 
     private fun waitDone(a: Assistant) = runBlocking {
@@ -125,5 +129,29 @@ class AssistantTest {
         val last = second["input"]!!.jsonArray.last().jsonObject
         assertEquals("function_call_output", last["type"]!!.jsonPrimitive.content)
         assertEquals("c9", last["call_id"]!!.jsonPrimitive.content)
+    }
+    /** Cold cache: one tiny request with exactly the real fixed part. Warm: nothing. */
+    @Test fun warmsAColdCacheOnlyOnce() {
+        server.enqueue(sse("""{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":1}}}"""))
+        server.enqueue(sse(
+            """{"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"391"}]}}""",
+            """{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":1}}}""",
+        ))
+        val a = assistant()
+        a.warmCache()
+        a.warmCache()
+        val warm = Json.parseToJsonElement(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
+        assertEquals(16, warm["max_output_tokens"]!!.jsonPrimitive.content.toInt())
+        a.ask("quanto é 17 vezes 23?", host)
+        waitDone(a)
+        val real = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals(real["tools"], warm["tools"])
+        assertEquals(real["input"]!!.jsonArray[0], warm["input"]!!.jsonArray[0])
+        assertEquals(real["prompt_cache_key"], warm["prompt_cache_key"])
+        assertEquals(2, server.requestCount)
+
+        // Asked a moment ago: the cache is warm, a new card sends nothing extra.
+        assistant().warmCache()
+        assertEquals(2, server.requestCount)
     }
 }

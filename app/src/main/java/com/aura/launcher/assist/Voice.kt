@@ -33,7 +33,7 @@ class Voice(private val context: Context, private val languageTag: String) {
     val available: Boolean get() = SpeechRecognizer.isRecognitionAvailable(context)
 
     /** Must be called on the main thread. */
-    fun start(onHeard: (String) -> Unit, onNothing: (error: Int) -> Unit) {
+    fun start(onHeard: (String) -> Unit, onNothing: (error: Int) -> Unit, onSpeech: () -> Unit = {}) {
         stop()
         val r = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
@@ -41,7 +41,7 @@ class Voice(private val context: Context, private val languageTag: String) {
         _level.value = 0f
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { _listening.value = true }
-            override fun onBeginningOfSpeech() = Unit
+            override fun onBeginningOfSpeech() = onSpeech()
             override fun onRmsChanged(rmsdB: Float) {
                 // Roughly -2 (silence) to 10 (talking close to the phone).
                 _level.value = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
