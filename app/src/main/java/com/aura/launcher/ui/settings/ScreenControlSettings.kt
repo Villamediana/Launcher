@@ -34,22 +34,23 @@ import com.aura.launcher.control.ScreenSwitch
 import com.aura.launcher.ui.theme.Aura
 
 /**
- * Screen control's status: ready to switch itself on per task, or the one
- * command from a computer that makes it so (the manual switch is the fallback,
- * and banks notice it).
+ * Screen control's status. Turned on by hand in Android's settings (it then
+ * switches itself off when a bank opens), or — with the one command from a
+ * computer — on and off by itself around each task.
  */
 @Composable
 internal fun ScreenControlSettings() {
     val context = LocalContext.current
     val colors = Aura.colors
     var canToggle by remember { mutableStateOf(ScreenSwitch.canToggle(context)) }
-    var manual by remember { mutableStateOf(ScreenSwitch.enabledInSettings(context)) }
+    var on by remember { mutableStateOf(ScreenSwitch.enabledInSettings(context)) }
     var copied by remember { mutableStateOf(false) }
+    var showCommand by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             canToggle = ScreenSwitch.canToggle(context)
-            manual = ScreenSwitch.enabledInSettings(context)
+            on = ScreenSwitch.enabledInSettings(context)
         }
     }
 
@@ -61,14 +62,39 @@ internal fun ScreenControlSettings() {
                 title = stringResource(
                     when {
                         canToggle -> R.string.screen_ready
-                        manual -> R.string.screen_manual_on
+                        on -> R.string.screen_manual_on
                         else -> R.string.screen_off
                     },
                 ),
-                subtitle = stringResource(if (canToggle) R.string.screen_ready_hint else R.string.screen_setup_hint),
+                subtitle = stringResource(if (canToggle) R.string.screen_ready_hint else R.string.screen_manual_hint),
             )
-            if (!canToggle) {
-                Spacer(Modifier.height(12.dp))
+        }
+    }
+    if (!canToggle) {
+        Spacer(Modifier.height(8.dp))
+        PrimaryAction(
+            icon = Icons.Rounded.TouchApp,
+            label = stringResource(if (on) R.string.screen_manual_off else R.string.screen_manual),
+            filled = !on,
+            tint = if (on) colors.inkMuted else colors.accent,
+            onClick = { ScreenSwitch.openSettings(context) },
+        )
+        Hint(stringResource(R.string.screen_shortcut_hint))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.screen_auto_title),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.inkMuted,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { showCommand = !showCommand }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+        if (showCommand) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Text(stringResource(R.string.screen_setup_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkFaint)
+                Spacer(Modifier.height(8.dp))
                 Text(
                     ScreenSwitch.ADB_COMMAND,
                     style = MaterialTheme.typography.bodySmall,
@@ -93,16 +119,5 @@ internal fun ScreenControlSettings() {
                 )
             }
         }
-    }
-    if (!canToggle) {
-        Spacer(Modifier.height(8.dp))
-        PrimaryAction(
-            icon = Icons.Rounded.TouchApp,
-            label = stringResource(R.string.screen_manual),
-            filled = false,
-            tint = colors.inkMuted,
-            onClick = { ScreenSwitch.openSettings(context) },
-        )
-        Hint(stringResource(R.string.screen_manual_hint))
     }
 }

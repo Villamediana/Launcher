@@ -52,6 +52,27 @@ object ScreenAgent {
         job?.cancel()
     }
 
+    /** A task asked for while the service was off, waiting for the person to switch it on. */
+    private var pending: Pair<String, Long>? = null
+    private const val PENDING_MS = 3 * 60_000L
+
+    /** Keeps the task until the service is switched on by hand (see [onServiceReady]). */
+    fun startWhenOn(task: String) {
+        pending = task to System.currentTimeMillis()
+    }
+
+    /** The service just connected: a task that was waiting for it starts now. */
+    internal fun onServiceReady(app: AuraApp) {
+        val (task, at) = pending ?: return
+        pending = null
+        if (System.currentTimeMillis() - at > PENDING_MS) return
+        app.scope.launch {
+            // Android's "allow full control?" dialog is still closing.
+            delay(1_200)
+            start(app, task)
+        }
+    }
+
     /** Starts a task; the assistant's window has already stepped aside. */
     fun start(app: AuraApp, task: String) {
         val previous = job

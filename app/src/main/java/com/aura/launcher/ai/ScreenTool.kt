@@ -1,10 +1,13 @@
 package com.aura.launcher.ai
 
 import android.content.res.Resources
+import android.widget.Toast
 import com.aura.launcher.AuraApp
 import com.aura.launcher.R
 import com.aura.launcher.control.ScreenAgent
 import com.aura.launcher.control.ScreenSwitch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -30,9 +33,18 @@ class ScreenTool(private val app: AuraApp) : AssistTool {
         val task = (args["task"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return "error: no task"
         val context = host.context
         if (!ScreenSwitch.isOn && !ScreenSwitch.canToggle(context)) {
-            return "error: screen control is not set up. Tell the person: Settings › Assistant › Screen control."
+            // Off, and only the person can switch it on: take them to the
+            // switch and start the moment it is on.
+            ScreenAgent.startWhenOn(task)
+            val hint = context.getString(R.string.screen_turn_on_toast)
+            withContext(Dispatchers.Main) {
+                ScreenSwitch.openSettings(app)
+                Toast.makeText(app, hint, Toast.LENGTH_LONG).show()
+                host.close()
+            }
+            return "ok: screen control was off; its switch is open and the task starts once it is on"
         }
-        host.close()
+        withContext(Dispatchers.Main) { host.close() }
         ScreenAgent.start(app, task)
         return "ok: started"
     }

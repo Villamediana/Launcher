@@ -21,8 +21,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * service on when a task starts and off a minute after it ends, so a bank
  * opened later finds nothing on.
  *
- * Without that grant the service can still be turned on by hand in Android's
- * Accessibility settings; it then stays on (and banks will notice).
+ * Without that grant the service is turned on by hand in Android's
+ * Accessibility settings. It then stays on until a bank comes to the front,
+ * where it switches itself off; a task asked for while it is off opens the
+ * switch and starts once it is on.
  */
 object ScreenSwitch {
 

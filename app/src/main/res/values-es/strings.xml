@@ -281,17 +281,17 @@
     <string name="routine_erased">Borrado</string>
     <string name="screen_service_label">Launcher — control de pantalla</string>
     <string name="screen_service_summary">Deja que el asistente use apps por ti, solo mientras corre una tarea que pediste</string>
-    <string name="screen_service_description">El asistente del Launcher lee la pantalla como una lista de botones y textos y toca, escribe y desplaza para hacer lo que pediste. Los bancos y apps de pago nunca se leen. Con el permiso del ordenador, se apaga un minuto después de cada tarea.</string>
+    <string name="screen_service_description">El asistente del Launcher lee la pantalla como una lista de botones y textos y toca, escribe y desliza para hacer lo que pediste. Los bancos y las apps de pago nunca se leen, y cuando se abre uno esto se apaga solo.</string>
     <string name="screen_title">Control de pantalla</string>
-    <string name="screen_ready">Listo</string>
+    <string name="screen_ready">Listo — se enciende y apaga solo</string>
     <string name="screen_ready_hint">Se enciende solo mientras corre una tarea y se apaga un minuto después, así los bancos nunca lo encuentran encendido.</string>
-    <string name="screen_off">Sin configurar</string>
-    <string name="screen_manual_on">Encendido a mano (siempre)</string>
-    <string name="screen_setup_hint">Una vez, con el teléfono conectado a un ordenador (depuración USB activa), ejecuta este comando. Después se enciende y apaga solo.</string>
+    <string name="screen_off">Apagado</string>
+    <string name="screen_manual_on">Encendido</string>
+    <string name="screen_setup_hint">Una vez, con el móvil conectado a un ordenador (depuración USB activa), ejecuta este comando. Así se enciende solo durante cada tarea y no tienes que tocar el interruptor.</string>
     <string name="screen_tap_to_copy">Toca para copiar</string>
     <string name="screen_copied">Copiado</string>
-    <string name="screen_manual">Encender a mano</string>
-    <string name="screen_manual_hint">Encendido a mano queda siempre encendido, y bancos como Nubank se negarán a abrir.</string>
+    <string name="screen_manual">Encender</string>
+    <string name="screen_manual_hint">Enciéndelo en los ajustes de accesibilidad de Android. Cuando se abre un banco o una app de pago se apaga solo, y el banco funciona. Si pides una tarea con él apagado, te abro el interruptor y empiezo en cuanto lo enciendas.</string>
     <string name="tool_screen">Usando la pantalla</string>
     <string name="agent_starting">Empezando…</string>
     <string name="agent_done">Hecho</string>
@@ -306,4 +306,8 @@
     <string name="agent_home">Yendo al inicio</string>
     <string name="agent_open">Abriendo %1$s</string>
     <string name="agent_wait">Esperando</string>
+    <string name="screen_manual_off">Apagar</string>
+    <string name="screen_shortcut_hint">Consejo: en Accesibilidad, pon “Launcher — control de pantalla” en el atajo de accesibilidad (botón o las dos teclas de volumen) para encenderlo con un gesto.</string>
+    <string name="screen_auto_title">Con un ordenador: se enciende y apaga solo ›</string>
+    <string name="screen_turn_on_toast">Enciende “Launcher — control de pantalla” y empiezo</string>
 </resources>

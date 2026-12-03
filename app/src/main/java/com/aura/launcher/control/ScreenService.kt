@@ -54,8 +54,9 @@ data class Screen(
  *
  * Reads the screen as a list of elements (no pixels unless asked), acts by
  * accessibility actions or a drawn gesture, and shows the agent's pill on
- * top. Switched on and off by [ScreenSwitch] around each task; a banking app
- * coming to the front while it is on switches it off.
+ * top. Switched on and off by [ScreenSwitch] around each task, or by hand in
+ * Android's settings; a banking app coming to the front while no task runs
+ * switches it off either way.
  */
 class ScreenService : AccessibilityService() {
 
@@ -65,14 +66,18 @@ class ScreenService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         overlay = AgentOverlay(this)
+        // Switched on by hand for a task that was waiting for it.
+        ScreenAgent.onServiceReady(application as com.aura.launcher.AuraApp)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (Protected.isProtected(this, pkg) && !ScreenAgent.running) {
-            // Nothing to do here, and a bank checks for exactly this.
-            ScreenSwitch.turnOff(this)
+            // Nothing to do here, and a bank checks for exactly this. Turned
+            // on by hand, the service switches itself off (quietly: no
+            // notice); the next task that needs it asks for it again.
+            if (ScreenSwitch.canToggle(this)) ScreenSwitch.turnOff(this) else disableSelf()
         }
     }
 

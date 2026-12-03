@@ -305,17 +305,17 @@
     <string name="routine_erased">Erased</string>
     <string name="screen_service_label">Launcher — screen control</string>
     <string name="screen_service_summary">Lets the assistant use apps for you, only while a task you asked for runs</string>
-    <string name="screen_service_description">The Launcher assistant reads the screen as a list of buttons and texts and taps, types and scrolls to do what you asked. Banks and payment apps are never read. With the computer permission it turns itself off a minute after each task.</string>
+    <string name="screen_service_description">The Launcher assistant reads the screen as a list of buttons and texts and taps, types and scrolls to do what you asked. Banks and payment apps are never read, and when one opens this switches itself off.</string>
     <string name="screen_title">Screen control</string>
-    <string name="screen_ready">Ready</string>
+    <string name="screen_ready">Ready — turns itself on and off</string>
     <string name="screen_ready_hint">It switches on only while a task runs and off a minute later, so banks never find it on.</string>
-    <string name="screen_off">Not set up</string>
-    <string name="screen_manual_on">On by hand (always on)</string>
-    <string name="screen_setup_hint">Once, with the phone connected to a computer (USB debugging on), run this command. Then it turns itself on and off by itself.</string>
+    <string name="screen_off">Off</string>
+    <string name="screen_manual_on">On</string>
+    <string name="screen_setup_hint">Once, with the phone connected to a computer (USB debugging on), run this command. Then it switches on only during each task and you never touch the switch again.</string>
     <string name="screen_tap_to_copy">Tap to copy</string>
     <string name="screen_copied">Copied</string>
-    <string name="screen_manual">Turn on by hand instead</string>
-    <string name="screen_manual_hint">Turned on by hand it stays on, and banks like Nubank will refuse to open.</string>
+    <string name="screen_manual">Turn on</string>
+    <string name="screen_manual_hint">Turn it on in Android\'s accessibility settings. When a bank or payment app opens it switches itself off, so the bank works. Ask for a task while it is off and I open the switch for you and start as soon as it is on.</string>
     <string name="tool_screen">Using the screen</string>
     <string name="agent_starting">Starting…</string>
     <string name="agent_done">Done</string>
@@ -330,4 +330,8 @@
     <string name="agent_home">Going home</string>
     <string name="agent_open">Opening %1$s</string>
     <string name="agent_wait">Waiting</string>
+    <string name="screen_manual_off">Turn off</string>
+    <string name="screen_shortcut_hint">Tip: in Accessibility, put “Launcher — screen control” on the accessibility shortcut (button or both volume keys) to switch it with one gesture.</string>
+    <string name="screen_auto_title">With a computer: on and off by itself ›</string>
+    <string name="screen_turn_on_toast">Turn on “Launcher — screen control” and I\'ll start</string>
 </resources>
