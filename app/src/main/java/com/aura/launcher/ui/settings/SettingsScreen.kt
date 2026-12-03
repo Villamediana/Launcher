@@ -232,6 +232,7 @@ fun SettingsScreen(
                     SettingsRoute.TELA -> worldTitle(World.TELA)
                     SettingsRoute.WIDGETS -> worldTitle(World.WIDGETS)
                     SettingsRoute.ACOES -> worldTitle(World.ACOES)
+                    SettingsRoute.IA -> worldTitle(World.IA)
                     SettingsRoute.DADOS -> worldTitle(World.DADOS)
                 },
                 style = MaterialTheme.typography.titleLarge,
@@ -282,6 +283,7 @@ fun SettingsScreen(
                 SettingsRoute.TELA -> HomeSubscreen(app = app, settings = settings, update = ::update)
                 SettingsRoute.WIDGETS -> WidgetsSettings(app = app, settings = settings, update = ::update)
                 SettingsRoute.ACOES -> GesturesSubscreen(app = app)
+                SettingsRoute.IA -> AiSettings(app = app)
                 SettingsRoute.DADOS -> SystemSubscreen(app = app, settings = settings, update = ::update)
             }
             Spacer(Modifier.height(48.dp))
@@ -964,13 +966,14 @@ internal fun PrimaryAction(
  * with. A subscreen is entered from the ROOT cards and left with the header's
  * back arrow (or the Android back button, wired via BackHandler above).
  */
-private enum class SettingsRoute { ROOT, TELA, WIDGETS, ACOES, DADOS }
+private enum class SettingsRoute { ROOT, TELA, WIDGETS, ACOES, IA, DADOS }
 
 private val World.route: SettingsRoute
     get() = when (this) {
         World.TELA -> SettingsRoute.TELA
         World.WIDGETS -> SettingsRoute.WIDGETS
         World.ACOES -> SettingsRoute.ACOES
+        World.IA -> SettingsRoute.IA
         World.DADOS -> SettingsRoute.DADOS
     }
 

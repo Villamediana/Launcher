@@ -46,7 +46,11 @@ class AuraApp : Application() {
     /** What a gesture feels like under the finger. */
     lateinit var haptics: com.aura.launcher.ui.Haptics private set
 
-    /** The drawing boards, and the model that watches them. Only touched once a board opens. */
+    /** The assistant's connection (endpoint, sealed key, model) and what it spent. */
+    val ai: com.aura.launcher.ai.AiStore by lazy { com.aura.launcher.ai.AiStore(this) }
+    val foundry: com.aura.launcher.ai.FoundryClient by lazy {
+        com.aura.launcher.ai.FoundryClient(ai, onUsage = ai::addUsage)
+    }
 
     /** Latest settings, readable synchronously from non-suspending call sites. */
     val currentSettings = MutableStateFlow(Settings())

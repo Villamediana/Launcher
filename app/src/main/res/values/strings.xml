@@ -247,4 +247,25 @@
     <string name="world_dados_hint">Language, permissions, hidden apps and updates</string>
 
 
+    <string name="world_ia">Assistant</string>
+    <string name="world_ia_hint">Your Foundry, the model and what it spent</string>
+    <string name="ai_connection">Connection</string>
+    <string name="ai_endpoint">Foundry endpoint</string>
+    <string name="ai_endpoint_hint">https://my-resource.openai.azure.com</string>
+    <string name="ai_key">Key</string>
+    <string name="ai_key_saved">Saved — type to replace</string>
+    <string name="ai_key_paste">Paste the resource key</string>
+    <string name="ai_key_note">The key is encrypted on this phone and never goes into backups.</string>
+    <string name="ai_models_load">Load models</string>
+    <string name="ai_models_loading">Loading…</string>
+    <string name="ai_models_title">Model</string>
+    <string name="ai_models_empty">No chat model deployed on this resource.</string>
+    <string name="ai_model_none">Load the models and pick one.</string>
+    <string name="ai_effort">Thinking</string>
+    <string name="ai_effort_low">Fast</string>
+    <string name="ai_effort_medium">More careful</string>
+    <string name="ai_spent_title">Spent</string>
+    <string name="ai_spent_line">%1$s tokens · %2$d%% from cache · %3$d searches</string>
+    <string name="ai_spent_today">Today</string>
+    <string name="ai_spent_total">Since the start</string>
 </resources>

@@ -223,4 +223,25 @@
     <string name="world_dados_hint">Idioma, permissões, apps ocultos e atualização</string>
 
 
+    <string name="world_ia">Assistente</string>
+    <string name="world_ia_hint">Seu Foundry, o modelo e quanto gastou</string>
+    <string name="ai_connection">Conexão</string>
+    <string name="ai_endpoint">Endpoint do Foundry</string>
+    <string name="ai_endpoint_hint">https://meu-recurso.openai.azure.com</string>
+    <string name="ai_key">Chave</string>
+    <string name="ai_key_saved">Salva — digite para trocar</string>
+    <string name="ai_key_paste">Cole a chave do recurso</string>
+    <string name="ai_key_note">A chave fica cifrada neste celular e não vai para backups.</string>
+    <string name="ai_models_load">Carregar modelos</string>
+    <string name="ai_models_loading">Carregando…</string>
+    <string name="ai_models_title">Modelo</string>
+    <string name="ai_models_empty">Nenhum modelo de chat implantado nesse recurso.</string>
+    <string name="ai_model_none">Carregue os modelos e escolha um.</string>
+    <string name="ai_effort">Raciocínio</string>
+    <string name="ai_effort_low">Rápido</string>
+    <string name="ai_effort_medium">Mais cuidadoso</string>
+    <string name="ai_spent_title">Gasto</string>
+    <string name="ai_spent_line">%1$s tokens · %2$d%% do cache · %3$d buscas</string>
+    <string name="ai_spent_today">Hoje</string>
+    <string name="ai_spent_total">Desde o começo</string>
 </resources>

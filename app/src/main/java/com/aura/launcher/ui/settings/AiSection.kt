@@ -1,0 +1,175 @@
+package com.aura.launcher.ui.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.aura.launcher.AuraApp
+import com.aura.launcher.R
+import com.aura.launcher.ai.Effort
+import com.aura.launcher.ai.FoundryError
+import com.aura.launcher.ai.ModelInfo
+import com.aura.launcher.ai.Usage
+import com.aura.launcher.ui.theme.Aura
+import kotlinx.coroutines.launch
+
+/**
+ * The assistant's page: which Foundry, which model, how hard it thinks, and
+ * what it has spent. The key is sealed on the phone (see KeyVault).
+ */
+@Composable
+internal fun AiSettings(app: AuraApp) {
+    val config by app.ai.config.collectAsState()
+    val spent by app.ai.spent.collectAsState()
+    val scope = rememberCoroutineScope()
+    var models by remember { mutableStateOf<List<ModelInfo>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Spacer(Modifier.height(6.dp))
+    GroupLabel(stringResource(R.string.ai_connection))
+    SettingsGroup {
+        TextRow(
+            title = stringResource(R.string.ai_endpoint),
+            value = config.endpoint,
+            placeholder = stringResource(R.string.ai_endpoint_hint),
+        ) { app.ai.setEndpoint(it); models = null }
+        Divider()
+        TextRow(
+            title = stringResource(R.string.ai_key),
+            value = "",
+            placeholder = stringResource(if (config.hasKey) R.string.ai_key_saved else R.string.ai_key_paste),
+            secret = true,
+        ) { if (it.isNotBlank()) { app.ai.setKey(it); models = null } }
+    }
+    Hint(stringResource(R.string.ai_key_note))
+
+    Spacer(Modifier.height(10.dp))
+    GroupLabel(stringResource(R.string.ai_models_title))
+    PrimaryAction(
+        icon = Icons.Rounded.CloudDownload,
+        label = stringResource(if (loading) R.string.ai_models_loading else R.string.ai_models_load),
+        enabled = !loading && config.endpoint.isNotBlank() && config.hasKey,
+        onClick = {
+            loading = true
+            error = null
+            scope.launch {
+                try {
+                    models = app.foundry.models()
+                } catch (e: FoundryError) {
+                    error = e.message
+                } catch (e: Exception) {
+                    error = e.message ?: e.javaClass.simpleName
+                } finally {
+                    loading = false
+                }
+            }
+        },
+    )
+    Spacer(Modifier.height(8.dp))
+    error?.let { Hint(it) }
+    val list = models
+    when {
+        list != null && list.isEmpty() -> Hint(stringResource(R.string.ai_models_empty))
+        list != null -> SettingsGroup {
+            list.forEachIndexed { index, model ->
+                if (index > 0) Divider()
+                ModelRow(model, selected = model.id == config.model) { app.ai.setModel(model.id, model.base) }
+            }
+        }
+        config.model.isNotBlank() -> SettingsGroup {
+            ModelRow(ModelInfo(config.model, config.baseModel), selected = true) {}
+        }
+        else -> Hint(stringResource(R.string.ai_model_none))
+    }
+
+    Spacer(Modifier.height(10.dp))
+    SettingsGroup {
+        ChoiceRow(
+            title = stringResource(R.string.ai_effort),
+            options = listOf(
+                Effort.LOW to stringResource(R.string.ai_effort_low),
+                Effort.MEDIUM to stringResource(R.string.ai_effort_medium),
+            ),
+            selected = config.effort,
+            onSelect = app.ai::setEffort,
+        )
+    }
+
+    Spacer(Modifier.height(10.dp))
+    GroupLabel(stringResource(R.string.ai_spent_title))
+    SettingsGroup {
+        SpentRow(stringResource(R.string.ai_spent_today), spent.today)
+        Divider()
+        SpentRow(stringResource(R.string.ai_spent_total), spent.total)
+    }
+    Spacer(Modifier.height(24.dp))
+}
+
+@Composable
+private fun ModelRow(model: ModelInfo, selected: Boolean, onClick: () -> Unit) {
+    val colors = Aura.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+    ) {
+        Icon(
+            if (selected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (selected) colors.accent else colors.inkFaint,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(model.id, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+            if (model.base.isNotBlank() && model.base != model.id) {
+                Text(model.base, style = MaterialTheme.typography.bodySmall, color = colors.inkFaint)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpentRow(title: String, usage: Usage) {
+    val tokens = usage.input + usage.output
+    val cachedPct = if (usage.input > 0) (usage.cached * 100 / usage.input).toInt() else 0
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        RowTitle(
+            title = title,
+            subtitle = stringResource(R.string.ai_spent_line, compact(tokens), cachedPct, usage.searches),
+        )
+    }
+}
+
+/** 12 345 → "12,3 mil"-ish, in the shortest form that still reads. */
+internal fun compact(n: Long): String = when {
+    n >= 1_000_000 -> String.format(java.util.Locale.getDefault(), "%.1fM", n / 1_000_000.0)
+    n >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fk", n / 1_000.0)
+    else -> n.toString()
+}

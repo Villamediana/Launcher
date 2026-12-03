@@ -1,0 +1,459 @@
+package com.aura.launcher.ai
+
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+class FoundryError(message: String, val status: Int = 0) : Exception(message)
+
+/** A deployment: the name the API is called with, and the model it runs. */
+data class ModelInfo(val id: String, val base: String)
+
+/** What one response cost, as the API reports it. */
+data class Usage(
+    val input: Long = 0,
+    val cached: Long = 0,
+    val cacheWrite: Long = 0,
+    val output: Long = 0,
+    val searches: Int = 0,
+)
+
+/** What arrives while a response streams. */
+sealed interface StreamEvent {
+    data class Text(val delta: String) : StreamEvent
+    /** The built-in web search started. */
+    data object Searching : StreamEvent
+    /** One finished output item: a message, a function call, a web search, reasoning. */
+    data class Item(val item: JsonObject) : StreamEvent
+}
+
+/** A finished response: every output item (to replay in the next turn) and its usage. */
+data class Reply(val output: List<JsonObject>, val usage: Usage) {
+    val calls: List<JsonObject> get() = output.filter { it.str("type") == "function_call" }
+    val text: String
+        get() = output.filter { it.str("type") == "message" }.joinToString("") { message ->
+            message["content"]?.jsonArray.orEmpty()
+                .filter { it.jsonObject.str("type") == "output_text" }
+                .joinToString("") { it.jsonObject.str("text").orEmpty() }
+        }
+}
+
+internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+/**
+ * How a model wants its prompt cache asked for.
+ *
+ * - [BREAKPOINTS]: GPT-5.6 and later. A breakpoint marks the end of the fixed
+ *   prefix and `prompt_cache_options` sets the mode; cache writes are billed,
+ *   so only the prefix is written unless a loop benefits from more.
+ * - [RETENTION]: GPT-4.1 to GPT-5.5. Automatic caching, a `prompt_cache_key`
+ *   to route alike requests together and `prompt_cache_retention: 24h`.
+ * - [KEY]: anything else (other GPT models, other vendors): the key only.
+ *
+ * Sending the wrong one is a 400 ("models before GPT-5.6 don't support
+ * prompt_cache_options"), so this is decided by name, and a refusal is still
+ * learned from (see [FoundryClient]).
+ */
+enum class CacheStyle { BREAKPOINTS, RETENTION, KEY }
+
+object Foundry {
+
+    /**
+     * The resource's origin, from whatever was pasted: the bare resource name,
+     * `https://x.openai.azure.com/`, the `/openai/v1` URL or a project URL.
+     */
+    fun root(endpoint: String): String? {
+        val e = endpoint.trim().trimEnd('/')
+        if (e.isEmpty()) return null
+        if (!e.contains("://") && !e.contains('.')) return "https://$e.openai.azure.com"
+        val withScheme = if (e.contains("://")) e else "https://$e"
+        val uri = runCatching { java.net.URI(withScheme) }.getOrNull() ?: return null
+        if (uri.scheme != "https" && uri.scheme != "http") return null
+        val host = uri.host ?: return null
+        val port = if (uri.port > 0) ":${uri.port}" else ""
+        return "${uri.scheme}://$host$port"
+    }
+
+    fun cacheStyle(base: String): CacheStyle {
+        val m = base.lowercase()
+        return when {
+            Regex("""^gpt-(5\.([6-9]|\d{2,})|([6-9]|\d{2,})(\.\d+)?)([-.]|$)""").containsMatchIn(m) -> CacheStyle.BREAKPOINTS
+            Regex("""^gpt-(4\.1|5(\.[0-5])?)([-.]|$)""").containsMatchIn(m) -> CacheStyle.RETENTION
+            else -> CacheStyle.KEY
+        }
+    }
+
+    /** Deployments that are not chat models: voice, images, embeddings and the like. */
+    fun isChatModel(base: String): Boolean =
+        !Regex("""transcri|whisper|tts|realtime|(^|[-_])live([-_]|\d|$)|image|dall-?e|sora|embed|decision|audio""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(base)
+
+    /**
+     * One request body for the Responses API.
+     *
+     * [prefix] is the fixed instructions, sent as the first input item so it
+     * can carry a cache breakpoint; [input] is everything after it. Nothing
+     * that changes between requests may go in [prefix] or [tools]: the date,
+     * the place and the question all belong in [input].
+     *
+     * @param growing true for loops whose history grows request by request
+     *   (the screen agent): the cache then also follows the latest message,
+     *   so each step reads what the step before wrote.
+     */
+    fun body(
+        config: AiConfig,
+        prefix: String,
+        input: List<JsonElement>,
+        tools: JsonArray,
+        maxOutput: Int,
+        cacheKey: String,
+        include: List<String> = emptyList(),
+        growing: Boolean = false,
+    ): JsonObject {
+        val style = cacheStyle(config.baseModel.ifBlank { config.model })
+        return buildJsonObject {
+            put("model", config.model)
+            put("store", false)
+            put("stream", true)
+            put("max_output_tokens", maxOutput)
+            putJsonObject("reasoning") { put("effort", config.effort.wire) }
+            put("prompt_cache_key", cacheKey)
+            when (style) {
+                CacheStyle.BREAKPOINTS -> putJsonObject("prompt_cache_options") {
+                    put("mode", if (growing) "implicit" else "explicit")
+                    put("ttl", "30m")
+                }
+                CacheStyle.RETENTION -> put("prompt_cache_retention", "24h")
+                CacheStyle.KEY -> Unit
+            }
+            if (tools.isNotEmpty()) put("tools", tools)
+            if (include.isNotEmpty()) put("include", JsonArray(include.map { JsonPrimitive(it) }))
+            put("input", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "message")
+                    put("role", "developer")
+                    put("content", buildJsonArray {
+                        add(buildJsonObject {
+                            put("type", "input_text")
+                            put("text", prefix)
+                            if (style == CacheStyle.BREAKPOINTS) {
+                                putJsonObject("prompt_cache_breakpoint") { put("mode", "explicit") }
+                            }
+                        })
+                    })
+                })
+                input.forEach { add(it) }
+            })
+        }
+    }
+
+    /** A user message with plain text. */
+    fun userText(text: String): JsonObject = buildJsonObject {
+        put("type", "message")
+        put("role", "user")
+        put("content", buildJsonArray {
+            add(buildJsonObject { put("type", "input_text"); put("text", text) })
+        })
+    }
+
+    /** What a function call answered, to send back. */
+    fun callOutput(callId: String, output: String): JsonObject = buildJsonObject {
+        put("type", "function_call_output")
+        put("call_id", callId)
+        put("output", output)
+    }
+
+    /** A function tool in the Responses API shape (flat, not nested under "function"). */
+    fun function(name: String, description: String, properties: JsonObject, required: List<String>): JsonObject =
+        buildJsonObject {
+            put("type", "function")
+            put("name", name)
+            put("description", description)
+            put("parameters", buildJsonObject {
+                put("type", "object")
+                put("properties", properties)
+                put("required", JsonArray(required.map { JsonPrimitive(it) }))
+                put("additionalProperties", false)
+            })
+            put("strict", false)
+        }
+
+    /**
+     * "Unsupported parameter: 'x' … Use 'y' instead." and the other ways an
+     * API says a field is not its own → the field, and its new name if any.
+     */
+    fun lessonOf(message: String): Pair<String, String?>? {
+        val patterns = listOf(
+            Regex("""unsupported (?:parameter|value)\W+'([a-z_.]+)'""", RegexOption.IGNORE_CASE),
+            Regex("""unknown parameter\W+'([a-z_.]+)'""", RegexOption.IGNORE_CASE),
+            Regex("""unrecognized request arguments? supplied\W+([a-z_.]+)""", RegexOption.IGNORE_CASE),
+            Regex("""invalid value for '([a-z_.]+)'""", RegexOption.IGNORE_CASE),
+            Regex("""don'?t support[^.]*?\b(prompt_cache_options|prompt_cache_breakpoint|prompt_cache_retention|prompt_cache_key)""", RegexOption.IGNORE_CASE),
+        )
+        val m = patterns.firstNotNullOfOrNull { it.find(message) } ?: return null
+        val instead = Regex("""use '([a-z_.]+)' instead""", RegexOption.IGNORE_CASE).find(message)?.groupValues?.get(1)
+        return m.groupValues[1].substringBefore('.') to instead
+    }
+
+    /** Applies what was learned about a model to a body. */
+    fun adapt(body: JsonObject, drop: Set<String>, rename: Map<String, String>): JsonObject {
+        if (drop.isEmpty() && rename.isEmpty()) return body
+        val out = LinkedHashMap<String, JsonElement>()
+        for ((k, v) in body) {
+            if (k in drop) continue
+            out[rename[k] ?: k] = v
+        }
+        if ("prompt_cache_breakpoint" in drop || "prompt_cache_options" in drop) {
+            out["input"]?.let { out["input"] = stripBreakpoints(it.jsonArray) }
+        }
+        return JsonObject(out)
+    }
+
+    private fun stripBreakpoints(input: JsonArray): JsonArray = JsonArray(input.map { item ->
+        val obj = item as? JsonObject ?: return@map item
+        val content = obj["content"] as? JsonArray ?: return@map item
+        JsonObject(obj + ("content" to JsonArray(content.map { c ->
+            (c as? JsonObject)?.let { JsonObject(it - "prompt_cache_breakpoint") } ?: c
+        })))
+    })
+
+    fun usageOf(response: JsonObject?): Usage {
+        val u = response?.get("usage") as? JsonObject ?: return Usage()
+        val details = u["input_tokens_details"] as? JsonObject
+        val web = ((response["tool_usage"] as? JsonObject)?.get("web_search") as? JsonObject)
+        return Usage(
+            input = (u["input_tokens"] as? JsonPrimitive)?.longOrNull ?: 0,
+            cached = (details?.get("cached_tokens") as? JsonPrimitive)?.longOrNull ?: 0,
+            cacheWrite = (details?.get("cache_write_tokens") as? JsonPrimitive)?.longOrNull ?: 0,
+            output = (u["output_tokens"] as? JsonPrimitive)?.longOrNull ?: 0,
+            searches = (web?.get("num_requests") as? JsonPrimitive)?.intOrNull ?: 0,
+        )
+    }
+}
+
+/**
+ * The Foundry's v1 API: deployments and streamed responses.
+ *
+ * Stateless on purpose (`store: false`): each request carries what it needs,
+ * and the fixed part always goes first and identical, which is what makes the
+ * prompt cache hit.
+ */
+class FoundryClient(
+    private val endpoint: () -> String,
+    private val secret: () -> String?,
+    private val http: OkHttpClient = DEFAULT_HTTP,
+    private val onUsage: (Usage) -> Unit = {},
+) {
+
+    constructor(store: AiStore, onUsage: (Usage) -> Unit) :
+        this({ store.config.value.endpoint }, store::key, DEFAULT_HTTP, onUsage)
+
+    private fun root(): String = Foundry.root(endpoint()) ?: throw FoundryError("Endpoint inválido")
+
+    private fun key(): String = secret() ?: throw FoundryError("Falta a chave")
+
+    /** Deployed chat models, by the older deployments listing (the v1 one lists the whole catalog). */
+    suspend fun models(): List<ModelInfo> = withContext(Dispatchers.IO) {
+        var last: FoundryError? = null
+        for (version in listOf("2022-12-01", "2023-05-15")) {
+            try {
+                val text = get("${root()}/openai/deployments?api-version=$version")
+                val data = JSON.parseToJsonElement(text).jsonObject["data"]?.jsonArray.orEmpty()
+                return@withContext data.mapNotNull { d ->
+                    val o = d.jsonObject
+                    val id = o.str("id") ?: return@mapNotNull null
+                    val status = o.str("status") ?: "succeeded"
+                    if (status != "succeeded") return@mapNotNull null
+                    ModelInfo(id, o.str("model") ?: id)
+                }.filter { Foundry.isChatModel(it.base) && Foundry.isChatModel(it.id) }
+                    .sortedBy { it.id.lowercase() }
+            } catch (e: FoundryError) {
+                last = e
+                if (e.status == 401 || e.status == 403) break
+            }
+        }
+        throw last ?: FoundryError("Sem resposta")
+    }
+
+    private suspend fun get(url: String): String {
+        val request = Request.Builder().url(url).header("api-key", key()).get().build()
+        http.newCall(request).await().use { res ->
+            val text = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw FoundryError(errorText(text, res.code), res.code)
+            return text
+        }
+    }
+
+    /**
+     * Streams one response. Retries a 429 after the wait it asks for, and a
+     * 400 that names a field the model does not take, without that field —
+     * remembered per model, so the next request goes right the first time.
+     */
+    suspend fun respond(body: JsonObject, onEvent: (StreamEvent) -> Unit = {}): Reply {
+        val model = body.str("model").orEmpty()
+        val where = "${endpoint()}|$model"
+        var attempt = 0
+        while (true) {
+            attempt++
+            val rules = LEARNED.getOrPut(where) { Rules() }
+            val payload = Foundry.adapt(body, rules.drop, rules.rename)
+            try {
+                return withContext(Dispatchers.IO) { stream(payload, onEvent) }
+            } catch (e: FoundryError) {
+                if (attempt > 4) throw e
+                if (e.status == 429) {
+                    delay(retryDelay(e.message.orEmpty(), attempt))
+                    continue
+                }
+                if (e.status == 400) {
+                    val lesson = Foundry.lessonOf(e.message.orEmpty())
+                    if (lesson != null && (lesson.first in payload || lesson.first == "prompt_cache_breakpoint")) {
+                        Log.i(TAG, "$model does not take ${lesson.first}; ${lesson.second?.let { "renamed to $it" } ?: "dropped"}")
+                        if (lesson.second != null) rules.rename[lesson.first] = lesson.second!!
+                        else {
+                            rules.drop += lesson.first
+                            if (lesson.first.startsWith("prompt_cache_options")) rules.drop += "prompt_cache_breakpoint"
+                        }
+                        continue
+                    }
+                }
+                throw e
+            }
+        }
+    }
+
+    private suspend fun stream(body: JsonObject, onEvent: (StreamEvent) -> Unit): Reply {
+        val request = Request.Builder()
+            .url("${root()}/openai/v1/responses")
+            .header("api-key", key())
+            .header("Accept", "text/event-stream")
+            .post(body.toString().toRequestBody(JSON_TYPE))
+            .build()
+        val call = http.newCall(request)
+        val response = call.await()
+        // Reading the stream blocks; cancelling the coroutine has to cancel the call.
+        val stop = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+            ?.invokeOnCompletion { runCatching { call.cancel() } }
+        response.use { res ->
+            if (!res.isSuccessful) {
+                throw FoundryError(errorText(res.body?.string().orEmpty(), res.code), res.code)
+            }
+            val source = res.body?.source() ?: throw FoundryError("Resposta vazia")
+            val items = ArrayList<JsonObject>()
+            var usage: Usage? = null
+            try {
+                while (true) {
+                    val line = source.readUtf8Line() ?: break
+                    if (!line.startsWith("data:")) continue
+                    val data = line.substring(5).trim()
+                    if (data == "[DONE]") break
+                    val event = runCatching { JSON.parseToJsonElement(data).jsonObject }.getOrNull() ?: continue
+                    when (event.str("type")) {
+                        "response.output_text.delta" -> event.str("delta")?.let { if (it.isNotEmpty()) onEvent(StreamEvent.Text(it)) }
+                        "response.web_search_call.in_progress", "response.web_search_call.searching" -> onEvent(StreamEvent.Searching)
+                        "response.output_item.done" -> (event["item"] as? JsonObject)?.let {
+                            items += it
+                            onEvent(StreamEvent.Item(it))
+                        }
+                        "response.completed" -> {
+                            usage = Foundry.usageOf(event["response"] as? JsonObject)
+                            break
+                        }
+                        "response.failed", "response.incomplete" -> {
+                            val r = event["response"] as? JsonObject
+                            Foundry.usageOf(r).let(onUsage)
+                            val reason = (r?.get("error") as? JsonObject)?.str("message")
+                                ?: (r?.get("incomplete_details") as? JsonObject)?.str("reason")
+                                ?: "resposta incompleta"
+                            // Cut by max_output_tokens with something already said: keep it.
+                            if (reason == "max_output_tokens" && items.isNotEmpty()) return Reply(items, Usage())
+                            throw FoundryError(reason)
+                        }
+                        "error" -> throw FoundryError(
+                            event.str("message") ?: (event["error"] as? JsonObject)?.str("message") ?: data,
+                            ((event["error"] as? JsonObject)?.get("code") as? JsonPrimitive)?.intOrNull ?: 0,
+                        )
+                    }
+                }
+            } catch (e: IOException) {
+                throw FoundryError("Conexão caiu: ${e.message}")
+            }
+            val done = usage ?: Usage()
+            onUsage(done)
+            stop?.dispose()
+            return Reply(items, done)
+        }
+    }
+
+    private class Rules {
+        val drop: MutableSet<String> = mutableSetOf()
+        val rename: MutableMap<String, String> = mutableMapOf()
+    }
+
+    companion object {
+        private const val TAG = "Foundry"
+        private val JSON = Json { ignoreUnknownKeys = true }
+        private val JSON_TYPE = "application/json".toMediaType()
+        private val LEARNED = ConcurrentHashMap<String, Rules>()
+
+        val DEFAULT_HTTP: OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            // Between two streamed lines, not for the whole answer.
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+
+        fun errorText(body: String, code: Int): String {
+            val message = runCatching {
+                (JSON.parseToJsonElement(body).jsonObject["error"] as? JsonObject)?.str("message")
+            }.getOrNull()
+            return "HTTP $code: " + (message ?: body.trim().take(300))
+        }
+
+        /** "retry after 6 seconds", or 2 s, 4 s, 6 s…; never more than 10 s. */
+        fun retryDelay(message: String, attempt: Int): Long {
+            val asked = Regex("""after (\d+) second""", RegexOption.IGNORE_CASE).find(message)?.groupValues?.get(1)?.toLongOrNull()
+            return ((asked?.plus(1)) ?: (2L * attempt)).coerceIn(1, 10) * 1000
+        }
+    }
+}
+
+/** An OkHttp call as a cancellable suspension: cancelling the coroutine cancels the request. */
+internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    enqueue(object : Callback {
+        override fun onResponse(call: Call, response: Response) = cont.resume(response)
+        override fun onFailure(call: Call, e: IOException) {
+            if (!cont.isCancelled) cont.resumeWithException(FoundryError("Sem conexão: ${e.message}"))
+        }
+    })
+    cont.invokeOnCancellation { runCatching { cancel() } }
+}

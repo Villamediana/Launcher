@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <include domain="sharedpref" path="." />
+    <!-- The assistant's connection: its key only opens on this phone. -->
+    <exclude domain="sharedpref" path="ai.xml" />
     <!-- Durable user-created data. Explicit includes keep derived profiles,
          usage trails, crash logs, downloaded models and MCP credentials out. -->
     <include domain="file" path="gestures.json" />

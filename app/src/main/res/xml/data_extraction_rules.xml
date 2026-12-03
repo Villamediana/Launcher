@@ -2,6 +2,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="ai.xml" />
         <include domain="file" path="gestures.json" />
         <include domain="file" path="wallpaper" />
         <!-- The DataStore and mcp_servers.json contain credentials and are not
@@ -12,6 +13,7 @@
              so the keys travel with the rest of Settings when swapping a
              device. Only cloud backup gets the exclude above. -->
         <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="ai.xml" />
         <include domain="file" path="." />
         <exclude domain="file" path="models" />
         <exclude domain="file" path="whisper" />

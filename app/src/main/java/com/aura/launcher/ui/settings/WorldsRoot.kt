@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.Palette
@@ -34,13 +35,13 @@ import com.aura.launcher.data.Settings
 import com.aura.launcher.ui.theme.Aura
 
 /** The four places everything in Ajustes lives, in the order they are listed. */
-internal enum class World { TELA, WIDGETS, ACOES, DADOS }
+internal enum class World { TELA, WIDGETS, ACOES, IA, DADOS }
 
 /**
  * Ajustes, opened: one short list.
  *
- * Four rows, each one a page: how it looks, what is on the home screen, the
- * gestures, and the system. Nothing on this page is a setting itself, so it
+ * One row per page: how it looks, what is on the home screen, the gestures,
+ * the assistant, and the system. Nothing on this page is a setting itself, so it
  * reads as a table of contents rather than as one more screen to work out.
  */
 @Composable
@@ -60,6 +61,7 @@ internal fun worldTitle(world: World): String = stringResource(
         World.TELA -> R.string.world_tela
         World.WIDGETS -> R.string.world_widgets
         World.ACOES -> R.string.world_acoes
+        World.IA -> R.string.world_ia
         World.DADOS -> R.string.world_dados
     },
 )
@@ -68,6 +70,7 @@ private fun iconFor(world: World): ImageVector = when (world) {
     World.TELA -> Icons.Rounded.Palette
     World.WIDGETS -> Icons.Rounded.Widgets
     World.ACOES -> Icons.Rounded.Gesture
+    World.IA -> Icons.Rounded.AutoAwesome
     World.DADOS -> Icons.Rounded.Tune
 }
 
@@ -99,6 +102,7 @@ private fun WorldRow(world: World, onOpen: (World) -> Unit) {
                         World.TELA -> R.string.world_tela_hint
                         World.WIDGETS -> R.string.world_widgets_hint
                         World.ACOES -> R.string.world_acoes_hint
+                        World.IA -> R.string.world_ia_hint
                         World.DADOS -> R.string.world_dados_hint
                     },
                 ),
