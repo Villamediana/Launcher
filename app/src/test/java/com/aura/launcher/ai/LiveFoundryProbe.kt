@@ -164,4 +164,47 @@ class LiveFoundryProbe {
         }
         println("PROBE transcribe first ${(first - t0) / 1_000_000}ms total ${(System.nanoTime() - t0) / 1_000_000}ms usage=$usage → $text")
     }
+    /** Follow-ups that need the exchange before: an action, a read screen, pictures from a search. */
+    @Test fun followUps() {
+        assumeTrue(key != null && url != null)
+        val app: AuraApp = ApplicationProvider.getApplicationContext()
+        val called = mutableListOf<String>()
+        val tools = (PhoneTools.all(app) + ScreenTool(app) + ReadScreenTool()).map { real ->
+            object : AssistTool {
+                override val name = real.name
+                override val definition = real.definition
+                override val final = real.final
+                override fun label(args: JsonObject, res: Resources) = real.name
+                override suspend fun run(args: JsonObject, host: AssistHost): String {
+                    called += "${real.name}$args"
+                    return if (real.name == "read_screen") "ok: WhatsApp shows:\nMãe\nfilho, amanhã o almoço é às 13h na casa da vó, traz o bolo\n14:02" else "ok"
+                }
+            }
+        }
+        val host = object : AssistHost {
+            override val context: Context get() = app
+            override fun close() {}
+        }
+        for (chat in listOf(
+            listOf("liga a lanterna", "agora desliga"),
+            listOf("o que significa essa mensagem?", "responde ela dizendo que eu vou sim e levo o bolo"),
+            listOf("me mostra fotos da torre eiffel", "qual a altura dela?", "abre a página da segunda foto"),
+        )) {
+            val memory = Conversation()
+            for (said in chat) {
+                called.clear()
+                val a = Assistant(
+                    app, CoroutineScope(Dispatchers.Unconfined),
+                    foundry = { FoundryClient({ url!! }, { key }) },
+                    config = { AiConfig(url!!, true, model, model) },
+                    tools = { tools },
+                    conversation = memory,
+                )
+                a.ask(said, host)
+                val st = runBlocking { withTimeout(90_000) { a.state.first { it.working == null && it.turns.lastOrNull()?.done == true } } }
+                val t = st.turns.last()
+                println("PROBE follow «$said» → calls=$called images=${t.images.size} answer=${t.answer.take(140).replace("\n", " ")} error=${t.error}")
+            }
+        }
+    }
 }

@@ -171,7 +171,7 @@ class AssistantTest {
         server.takeRequest()
         val texts = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["input"]!!.jsonArray
             .flatMap { it.jsonObject["content"]!!.jsonArray }.map { it.jsonObject["text"]!!.jsonPrimitive.content }
-        assertTrue(texts.toString(), texts.any { it == "como está o tempo hoje?" })
+        assertTrue(texts.toString(), texts.any { it.endsWith("\ncomo está o tempo hoje?") })
         assertTrue(texts.any { it == "Sol, 28°." })
         assertTrue(texts.last().endsWith("e amanhã?"))
     }
@@ -179,10 +179,43 @@ class AssistantTest {
     @Test fun aConversationIsForgottenAfterAWhile() {
         var now = 1_000_000L
         val c = Conversation { now }
-        c.add(Foundry.userText("oi"), keep = 8)
+        c.add(listOf(Foundry.userText("oi")), keep = 3)
         now += Conversation.KEEP_MS - 1
         assertEquals(1, c.messages().size)
         now += 2
         assertEquals(0, c.messages().size)
+    }
+    /** What is kept of an exchange: actions with their results, the answer, what was shown — no ids, no loose calls. */
+    @Test fun anExchangeIsRememberedWithWhatHappened() {
+        val items = listOf(
+            Foundry.userText("[sexta, 4 dez 2026]\no que diz essa mensagem?"),
+            Json.parseToJsonElement("""{"type":"reasoning","id":"rs_1","summary":[]}"""),
+            Json.parseToJsonElement("""{"type":"function_call","id":"fc_1","call_id":"c1","name":"read_screen","arguments":"{}","status":"completed"}"""),
+            Foundry.callOutput("c1", "ok: WhatsApp shows:\n" + "Mãe: almoço às 13h. ".repeat(200)),
+            Json.parseToJsonElement("""{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"Sua mãe marcou o almoço às 13h.","annotations":[]}]}"""),
+            Json.parseToJsonElement("""{"type":"function_call","id":"fc_2","call_id":"c2","name":"open_app","arguments":"{}"}"""),
+        )
+        val shown = Turn("o que diz essa mensagem?", images = listOf(WebImage("t", "f", "https://p/1", "Bolo")), sources = listOf(Source("ge", "https://ge/x")))
+        val kept = Assistant.compact(items, shown)
+        assertEquals(listOf("user", "assistant"), kept.map { it["role"]!!.jsonPrimitive.content })
+        assertTrue(kept.none { "id" in it })
+        val said = kept[1]["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(said, said.startsWith("[Done on the phone: read_screen({}) → ok: WhatsApp shows:"))
+        assertTrue(said.contains("1. Bolo (https://p/1)") && said.contains("ge (https://ge/x)"))
+        assertTrue(said.endsWith("Sua mãe marcou o almoço às 13h."))
+        assertTrue(!said.contains("open_app"))
+        assertTrue(said.length < 2_200)
+    }
+
+    @Test fun anAnswerCutShortIsStillRemembered() {
+        val kept = Assistant.compact(listOf(Foundry.userText("conta uma história")), Turn("conta uma história", answer = "Era uma vez"))
+        assertEquals("Era uma vez …", kept.last()["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content)
+    }
+
+    /** Only the last three exchanges are kept. */
+    @Test fun threeExchanges() {
+        val c = Conversation()
+        repeat(5) { c.add(listOf(Foundry.userText("q$it")), keep = 3) }
+        assertEquals(listOf("q2", "q3", "q4"), c.messages().map { it["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content })
     }
 }

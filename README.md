@@ -9,7 +9,7 @@ Sem feed, sem barulho — só a sua tela inicial, do jeito que você desenhar. E
 ![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.2-222)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.3-222)
 
 </div>
 
@@ -29,7 +29,7 @@ Cada gesto abre um app, o que você escolher.
 - 🔎 **Gaveta que entende você** — busca tolerante a erro de digitação e acento, índice alfabético na borda, apps ocultos, apelidos e atalhos.
 - 🌄 **Papel de parede** — papel ou uma foto sua, tema claro e escuro.
 - 📖 **Tema Papel** — o launcher inteiro como papel de verdade: creme, grão, tinta marrom e letra de livro.
-- 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda, resume o que está na sua tela e lembra da conversa por alguns minutos. Segure a pílula para falar e solte para mandar, como um walkie-talkie. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular), com dois modelos: um que pensa e um que ouve (gpt-4o-mini-transcribe, ou o reconhecimento do próprio celular).
+- 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda, resume o que está na sua tela e lembra das últimas 3 conversas (com o que fez, as fotos e as fontes) por meia hora. Segure a pílula para falar e solte para mandar, como um walkie-talkie. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular), com dois modelos: um que pensa e um que ouve (gpt-4o-mini-transcribe, ou o reconhecimento do próprio celular).
 - 🖐️ **Controle de tela** — "manda pro João que eu chego às 8": o assistente usa os apps por você, passo a passo, com uma pílula mostrando o que está fazendo. Liga-se à mão na acessibilidade e se desliga sozinho quando um banco abre; bancos nunca são tocados.
 - 📍 **Rotinas** — o app do ônibus no ponto, o da catraca no trabalho: o launcher aprende no próprio celular e oferece com um toque.
 - 💾 **Backup** — gestos, papel de parede, preferências e listas num arquivo só.

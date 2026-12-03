@@ -87,32 +87,36 @@ object AssistToolbox {
 }
 
 /**
- * The last few questions and answers, kept a little while after the card
- * closes: "e amanhã?" a minute later still knows what it follows. Only in
- * memory, and forgotten after [KEEP_MS] without a question.
+ * The last few exchanges, kept a while after the card closes, so the next
+ * question follows on: "e amanhã?", "manda pra ela", "a segunda foto". Each
+ * exchange is what really happened — the question, the actions and what they
+ * returned (a screen that was read, an agenda), the answer, and the pictures
+ * and pages that were shown — not only the words of the answer. Only in
+ * memory; forgotten after [KEEP_MS] without a question.
  */
 class Conversation(private val clock: () -> Long = System::currentTimeMillis) {
-    private val list = ArrayList<JsonObject>()
+    private val exchanges = ArrayList<List<JsonObject>>()
     private var at = 0L
 
-    /** What is still remembered, oldest first. */
+    /** What is still remembered, oldest first, as input items. */
     @Synchronized
     fun messages(): List<JsonObject> {
-        if (clock() - at > KEEP_MS) list.clear()
-        return list.toList()
+        if (clock() - at > KEEP_MS) exchanges.clear()
+        return exchanges.flatten()
     }
 
-    /** A finished question and its answer; only the last [keep] messages stay. */
+    /** One finished exchange; only the last [keep] stay. */
     @Synchronized
-    fun add(vararg messages: JsonObject, keep: Int) {
-        if (clock() - at > KEEP_MS) list.clear()
-        list += messages
-        while (list.size > keep) list.removeAt(0)
+    fun add(exchange: List<JsonObject>, keep: Int) {
+        if (exchange.isEmpty()) return
+        if (clock() - at > KEEP_MS) exchanges.clear()
+        exchanges += exchange
+        while (exchanges.size > keep) exchanges.removeAt(0)
         at = clock()
     }
 
     companion object {
-        const val KEEP_MS = 10 * 60 * 1000L
+        const val KEEP_MS = 30 * 60 * 1000L
         val shared = Conversation()
     }
 }
@@ -140,8 +144,6 @@ class Assistant(
     private val _state = MutableStateFlow(AssistState())
     val state: StateFlow<AssistState> = _state.asStateFlow()
 
-    /** Earlier questions and answers, as plain messages (no tool traffic). */
-    private val past: List<JsonObject> get() = conversation.messages()
     private var job: Job? = null
 
     val ready: Boolean get() = config().ready
@@ -152,14 +154,18 @@ class Assistant(
         job?.cancel()
         _state.update { it.copy(turns = it.turns + Turn(q), working = Working.THINKING) }
         job = scope.launch {
+            val items = ArrayList<JsonElement>()
             try {
-                run(q, host)
+                run(q, host, items)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Question failed", e)
                 edit { it.copy(error = e.message ?: e.javaClass.simpleName, done = true) }
             } finally {
+                // Remembered even when cut short — and before the card says
+                // it is done, so a quick next question already has it.
+                conversation.add(compact(items, _state.value.turns.lastOrNull()), keep = MAX_EXCHANGES)
                 _state.update { it.copy(working = null) }
                 edit { it.copy(done = true) }
             }
@@ -221,13 +227,13 @@ class Assistant(
         include = listOf("web_search_call.results"),
     )
 
-    private suspend fun run(question: String, host: AssistHost) {
+    private suspend fun run(question: String, host: AssistHost, turn: MutableList<JsonElement>) {
         val config = config()
         val tools = tools()
         val byName = tools.associateBy { it.name }
         val toolJson = toolJson(tools)
         val res = host.context.resources
-        val turn = ArrayList<JsonElement>()
+        val past = conversation.messages()
         turn += Foundry.userText(contextLine(host.context) + "\n" + question)
 
         repeat(MAX_ROUNDS) { round ->
@@ -256,10 +262,7 @@ class Assistant(
             }
 
             val calls = reply.calls
-            if (calls.isEmpty()) {
-                finish(question)
-                return
-            }
+            if (calls.isEmpty()) return
             _state.update { it.copy(working = Working.ACTING) }
             var allFinal = true
             for (call in calls) {
@@ -281,28 +284,8 @@ class Assistant(
             // An action that leaves nothing to say: no second request. Only
             // when nothing was searched in the same breath without saying it.
             val searched = reply.output.any { it.str("type") == "web_search_call" }
-            if (allFinal && (reply.text.isNotBlank() || !searched)) {
-                finish(question)
-                return
-            }
+            if (allFinal && (reply.text.isNotBlank() || !searched)) return
         }
-        finish(question)
-    }
-
-    /** Keeps the turn as two plain messages for follow-ups, and only the last few. */
-    private fun finish(question: String) {
-        val answer = _state.value.turns.lastOrNull()?.answer.orEmpty()
-        conversation.add(
-            Foundry.userText(question),
-            buildJsonObject {
-                put("type", "message")
-                put("role", "assistant")
-                put("content", buildJsonArray {
-                    add(buildJsonObject { put("type", "output_text"); put("text", answer.ifBlank { "(ok)" }) })
-                })
-            },
-            keep = MAX_PAST_MESSAGES,
-        )
     }
 
     /** "[quarta-feira, 3 de dezembro de 2026, 10:41 · America/Sao_Paulo · Vila Mariana, São Paulo]" */
@@ -336,11 +319,50 @@ class Assistant(
         private const val MAX_ROUNDS = 6
         private const val MAX_OUTPUT = 1600
         private const val MAX_IMAGES = 6
-        private const val MAX_PAST_MESSAGES = 8
+        /** Exchanges remembered for the next question. */
+        private const val MAX_EXCHANGES = 3
+        /** What a function returned, kept for the next question (a read screen can be long). */
+        private const val MAX_KEPT_OUTPUT = 1_500
         private const val PLACE_TTL_MS = 20 * 60 * 1000L
         /** The cache keeps the fixed part 30 minutes; past this it may be gone. */
         private const val CACHE_WARM_MS = 25 * 60 * 1000L
         @Volatile private var cachedPlace: Pair<Long, String>? = null
+
+        /**
+         * One exchange as it is worth remembering, as a plain question and
+         * answer: the question (with its date and place line), then the
+         * answer with notes in front of it — what was done on the phone and
+         * what it returned (a read screen, an agenda; cut to
+         * [MAX_KEPT_OUTPUT]), the pictures and the sources shown. Tested on
+         * the Foundry: replayed function calls made the model answer "done"
+         * without acting again, plain text kept it acting.
+         */
+        fun compact(items: List<JsonElement>, shown: Turn?): List<JsonObject> {
+            val objects = items.filterIsInstance<JsonObject>()
+            val question = objects.firstOrNull { it.str("type") == "message" && it.str("role") == "user" } ?: return emptyList()
+            val outputs = objects.filter { it.str("type") == "function_call_output" }.associate { it.str("call_id") to it.str("output").orEmpty() }
+            val did = objects.filter { it.str("type") == "function_call" && it.str("call_id") in outputs }.map { c ->
+                val o = outputs[c.str("call_id")].orEmpty().let { if (it.length > MAX_KEPT_OUTPUT) it.take(MAX_KEPT_OUTPUT) + "…" else it }
+                "${c.str("name")}(${c.str("arguments")}) → $o"
+            }
+            val answer = objects.filter { it.str("type") == "message" && it.str("role") == "assistant" }.joinToString("") { m ->
+                (m["content"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("text") }.joinToString("")
+            }.ifBlank { shown?.answer?.takeIf { it.isNotBlank() }?.let { "$it …" }.orEmpty() }
+            val notes = buildList {
+                if (did.isNotEmpty()) add("Done on the phone: " + did.joinToString("; "))
+                shown?.images?.takeIf { it.isNotEmpty() }?.let { pics ->
+                    add("Pictures shown above the answer, in order: " + pics.mapIndexed { i, p -> "${i + 1}. ${p.caption.ifBlank { "picture" }} (${p.page})" }.joinToString("; "))
+                }
+                shown?.sources?.takeIf { it.isNotEmpty() }?.let { src -> add("Sources shown: " + src.joinToString("; ") { "${it.title} (${it.url})" }) }
+            }
+            return listOf(question, assistantText((notes.joinToString("\n") { "[$it]" } + "\n" + answer).trim()))
+        }
+
+        private fun assistantText(text: String) = buildJsonObject {
+            put("type", "message")
+            put("role", "assistant")
+            put("content", buildJsonArray { add(buildJsonObject { put("type", "output_text"); put("text", text) }) })
+        }
 
         /** Text and pictures from one search, never more than a few results of each. */
         val WEB_SEARCH: JsonObject = buildJsonObject {
@@ -397,9 +419,12 @@ Web search:
 Actions:
 - Your functions act on the phone. Call one only when the person asks for that action ("open X", "turn on the flashlight", "set a timer"). A question that merely mentions an app is not a request to open it.
 - When you also have something to say, write the text first and call the action last, in the same response.
+- Never announce an action ("I'll reply…", "Opening…") without calling its function in that same response. Replying to or messaging someone inside an app is control_screen.
 - If an action fails, say so in one short sentence.
 
 What is on their screen: when the person points at it ("this", "this message", "summarize this", "translate this"), call read_screen first, then answer about it.
+
+Earlier exchanges: the last few questions come before the new one. In front of each earlier answer the app noted in [brackets] what was done on the phone and what it returned, and the pictures and sources shown. Use them for follow-ups ("and tomorrow?", "turn it off", "send it to her", "the second picture") without asking again — and call the function again when the new request needs an action. Never write such [bracket] notes yourself.
 
 Every message from the person starts with a line in brackets: the current date and time, time zone and approximate place. Use it; do not repeat it back.
 """.trim()
