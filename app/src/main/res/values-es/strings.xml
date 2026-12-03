@@ -258,4 +258,18 @@
     <string name="assist_open_settings">Abrir Ajustes</string>
     <string name="ai_default_title">Usar como asistente del teléfono</string>
     <string name="ai_default_hint">En Apps predeterminadas › Asistente digital, elige Launcher. Así el botón o gesto de asistente abre la píldora sobre cualquier app.</string>
+    <string name="tool_open_app">Abriendo %1$s</string>
+    <string name="tool_find_apps">Mirando tus apps</string>
+    <string name="tool_torch_on">Linterna encendida</string>
+    <string name="tool_torch_off">Linterna apagada</string>
+    <string name="tool_camera">Abriendo la cámara</string>
+    <string name="tool_timer">Temporizador de %1$s</string>
+    <string name="tool_alarm">Alarma a las %1$s</string>
+    <string name="tool_directions">Ruta hasta %1$s</string>
+    <string name="tool_dial">Llamar a %1$s</string>
+    <string name="tool_send_text">Texto en %1$s</string>
+    <string name="tool_open_link">Abriendo la página</string>
+    <string name="tool_settings">Abriendo el ajuste</string>
+    <string name="tool_agenda">Leyendo tu agenda</string>
+    <string name="tool_weather">Mirando el tiempo</string>
 </resources>

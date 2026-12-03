@@ -258,4 +258,18 @@
     <string name="assist_open_settings">Abrir Ajustes</string>
     <string name="ai_default_title">Usar como assistente do celular</string>
     <string name="ai_default_hint">Em Apps padrão › Assistente digital, escolha o Launcher. Aí o botão ou gesto de assistente abre a pílula por cima de qualquer app.</string>
+    <string name="tool_open_app">Abrindo %1$s</string>
+    <string name="tool_find_apps">Olhando seus apps</string>
+    <string name="tool_torch_on">Lanterna ligada</string>
+    <string name="tool_torch_off">Lanterna desligada</string>
+    <string name="tool_camera">Abrindo a câmera</string>
+    <string name="tool_timer">Timer de %1$s</string>
+    <string name="tool_alarm">Alarme às %1$s</string>
+    <string name="tool_directions">Rota até %1$s</string>
+    <string name="tool_dial">Ligar para %1$s</string>
+    <string name="tool_send_text">Texto no %1$s</string>
+    <string name="tool_open_link">Abrindo a página</string>
+    <string name="tool_settings">Abrindo o ajuste</string>
+    <string name="tool_agenda">Lendo sua agenda</string>
+    <string name="tool_weather">Vendo o tempo</string>
 </resources>

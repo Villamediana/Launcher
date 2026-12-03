@@ -282,4 +282,18 @@
     <string name="assist_open_settings">Open Settings</string>
     <string name="ai_default_title">Use as the phone\'s assistant</string>
     <string name="ai_default_hint">In Default apps › Digital assistant, pick Launcher. Then the assistant button or gesture opens the pill over any app.</string>
+    <string name="tool_open_app">Opening %1$s</string>
+    <string name="tool_find_apps">Looking at your apps</string>
+    <string name="tool_torch_on">Flashlight on</string>
+    <string name="tool_torch_off">Flashlight off</string>
+    <string name="tool_camera">Opening the camera</string>
+    <string name="tool_timer">Timer: %1$s</string>
+    <string name="tool_alarm">Alarm at %1$s</string>
+    <string name="tool_directions">Directions to %1$s</string>
+    <string name="tool_dial">Calling %1$s</string>
+    <string name="tool_send_text">Text in %1$s</string>
+    <string name="tool_open_link">Opening the page</string>
+    <string name="tool_settings">Opening the setting</string>
+    <string name="tool_agenda">Reading your calendar</string>
+    <string name="tool_weather">Checking the weather</string>
 </resources>

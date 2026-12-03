@@ -80,6 +80,7 @@ interface AssistTool {
 /** Every function the assistant has. Each feature adds its own line. */
 object AssistToolbox {
     fun all(app: AuraApp): List<AssistTool> = buildList {
+        addAll(PhoneTools.all(app))
     }
 }
 
