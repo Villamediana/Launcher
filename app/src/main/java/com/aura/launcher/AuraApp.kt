@@ -52,6 +52,9 @@ class AuraApp : Application() {
         com.aura.launcher.ai.FoundryClient(ai, onUsage = ai::addUsage)
     }
 
+    /** Which app this place and hour usually call for. Learned on the phone only. */
+    val routines: com.aura.launcher.routine.Routines by lazy { com.aura.launcher.routine.Routines(this, scope) }
+
     /** Set when something outside the home screen (the assistant) asks for Settings to open. */
     val openSettings = MutableStateFlow(false)
 
@@ -126,6 +129,7 @@ class AuraApp : Application() {
             }.collect { semanticIndex.value = it }
         }
 
+        appRepository.onLaunched = { routines.noteOpened(it.packageName) }
         appRepository.start()
 
         // Alias changes drive an app-list reload — the sort key and the

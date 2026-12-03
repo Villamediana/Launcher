@@ -115,6 +115,8 @@ internal fun WidgetsSettings(
         }
 
         Spacer(Modifier.height(18.dp))
+        RoutineSettings(app)
+        Spacer(Modifier.height(18.dp))
     }
 
     when (sheetFor) {

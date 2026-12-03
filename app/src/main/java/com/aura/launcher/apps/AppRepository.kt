@@ -256,11 +256,21 @@ class AppRepository(
         com.aura.launcher.ui.LaunchReveal.options(),
     )
 
+    /** Told about every app the launcher opens (the routines learn from it). */
+    @Volatile
+    var onLaunched: ((AppEntry) -> Unit)? = null
+
     fun launch(
         entry: AppEntry,
         sourceBounds: android.graphics.Rect? = null,
         /** ActivityOptions as a bundle — the opening animation. See LaunchReveal. */
         options: android.os.Bundle? = null,
+    ): Boolean = startApp(entry, sourceBounds, options).also { if (it) onLaunched?.invoke(entry) }
+
+    private fun startApp(
+        entry: AppEntry,
+        sourceBounds: android.graphics.Rect?,
+        options: android.os.Bundle?,
     ): Boolean {
         val la = launcherApps
         if (la != null) {

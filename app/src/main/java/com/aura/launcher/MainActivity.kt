@@ -212,6 +212,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Back on the home screen: the place and the hour may call for an app.
+        app.routines.refresh()
         com.aura.launcher.ui.theme.Ambient.touched()
         applySystemBars()
     }

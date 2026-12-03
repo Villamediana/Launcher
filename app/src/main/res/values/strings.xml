@@ -296,4 +296,11 @@
     <string name="tool_settings">Opening the setting</string>
     <string name="tool_agenda">Reading your calendar</string>
     <string name="tool_weather">Checking the weather</string>
+    <string name="routine_usually_here">usually here</string>
+    <string name="routine_dismiss">Not now</string>
+    <string name="routine_title">Routines</string>
+    <string name="routine_switch">Suggest by place and time</string>
+    <string name="routine_switch_hint">Learns on this phone which app you open where and when — the bus app at the stop, the badge app at work — and offers it on the home screen. Nothing leaves the phone. Needs location.</string>
+    <string name="routine_erase">Forget what it learned</string>
+    <string name="routine_erased">Erased</string>
 </resources>

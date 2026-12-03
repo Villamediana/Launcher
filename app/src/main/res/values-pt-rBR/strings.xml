@@ -272,4 +272,11 @@
     <string name="tool_settings">Abrindo o ajuste</string>
     <string name="tool_agenda">Lendo sua agenda</string>
     <string name="tool_weather">Vendo o tempo</string>
+    <string name="routine_usually_here">costuma abrir aqui</string>
+    <string name="routine_dismiss">Agora não</string>
+    <string name="routine_title">Rotinas</string>
+    <string name="routine_switch">Sugerir pelo lugar e hora</string>
+    <string name="routine_switch_hint">Aprende no celular qual app você abre em cada lugar e hora — o do ônibus no ponto, o da catraca no trabalho — e oferece na tela inicial. Nada sai do celular. Precisa da localização.</string>
+    <string name="routine_erase">Apagar o que aprendeu</string>
+    <string name="routine_erased">Apagado</string>
 </resources>

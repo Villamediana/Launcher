@@ -322,6 +322,26 @@ fun HomeScreen(
 
             Spacer(Modifier.weight(1f))
 
+            // The app this place and hour usually call for (see Routines).
+            val routine by app.routines.suggestion.collectAsState()
+            val routineEntry = routine?.let { r -> apps.firstOrNull { it.packageName == r.packageName } }
+            AnimatedVisibility(
+                visible = routineEntry != null,
+                enter = fadeIn(tween(240)) + slideInVertically { it / 3 },
+                exit = fadeOut(tween(160)),
+            ) {
+                var shown by remember { mutableStateOf(routineEntry) }
+                if (routineEntry != null) shown = routineEntry
+                shown?.let { entry ->
+                    com.aura.launcher.routine.RoutineChip(
+                        label = entry.displayLabel,
+                        onOpen = { app.appRepository.launchFromTouch(entry) },
+                        onDismiss = { app.routines.dismiss() },
+                        modifier = Modifier.padding(start = 20.dp, bottom = 14.dp),
+                    )
+                }
+            }
+
             AnimatedVisibility(
                 visible = favorites.isNotEmpty(),
                 enter = fadeIn(tween(240)) + slideInVertically { it / 4 },

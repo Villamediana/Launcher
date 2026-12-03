@@ -272,4 +272,11 @@
     <string name="tool_settings">Abriendo el ajuste</string>
     <string name="tool_agenda">Leyendo tu agenda</string>
     <string name="tool_weather">Mirando el tiempo</string>
+    <string name="routine_usually_here">sueles abrirla aquí</string>
+    <string name="routine_dismiss">Ahora no</string>
+    <string name="routine_title">Rutinas</string>
+    <string name="routine_switch">Sugerir por lugar y hora</string>
+    <string name="routine_switch_hint">Aprende en el teléfono qué app abres en cada lugar y hora — la del bus en la parada, la del torniquete en el trabajo — y la ofrece en la pantalla de inicio. Nada sale del teléfono. Necesita la ubicación.</string>
+    <string name="routine_erase">Borrar lo aprendido</string>
+    <string name="routine_erased">Borrado</string>
 </resources>

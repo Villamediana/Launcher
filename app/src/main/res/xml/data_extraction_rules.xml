@@ -16,6 +16,7 @@
         <exclude domain="sharedpref" path="ai.xml" />
         <include domain="file" path="." />
         <exclude domain="file" path="models" />
+        <exclude domain="file" path="routines.json" />
         <exclude domain="file" path="whisper" />
     </device-transfer>
 </data-extraction-rules>
