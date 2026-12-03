@@ -227,6 +227,8 @@ fun HomeClock(
  * digits of the face people already have on their phones, which is not a trade
  * worth making for a face that is one line tall anyway.
  */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
 private fun clockText(
     sizeSp: Float,
     weight: FontWeight,
@@ -234,6 +236,25 @@ private fun clockText(
     color: Color,
     family: FontFamily = FontFamily.SansSerif,
     lineHeightFactor: Float = 1.14f,
+): TextStyle {
+    // Papel sets every face in the book serif, and never Light — thin strokes
+    // are what e-ink draws worst. The typewriter face keeps its monospace.
+    val paper = Aura.colors.eInk
+    return clockStyle(
+        sizeSp, if (paper && weight < FontWeight.Normal) FontWeight.Normal else weight,
+        tracking, color,
+        if (paper && family != FontFamily.Monospace) FontFamily.Serif else family,
+        lineHeightFactor,
+    )
+}
+
+private fun clockStyle(
+    sizeSp: Float,
+    weight: FontWeight,
+    tracking: Float,
+    color: Color,
+    family: FontFamily,
+    lineHeightFactor: Float,
 ) = TextStyle(
     fontFamily = family,
     fontSize = sizeSp.sp,

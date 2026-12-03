@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,24 +18,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import com.aura.launcher.AuraApp
 import com.aura.launcher.gestures.Dot
-import com.aura.launcher.gestures.GestureHelp
 import com.aura.launcher.gestures.GestureMatch
 import com.aura.launcher.gestures.GestureRunner
 import com.aura.launcher.gestures.GestureShape
 import com.aura.launcher.gestures.matchStrokes
-import com.aura.launcher.sketch.SketchHost
-import com.aura.launcher.sketch.SketchOpening
 import com.aura.launcher.ui.theme.Aura
-import androidx.compose.runtime.withFrameMillis
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -99,12 +91,6 @@ fun GestureSurface(
     }
 
     val colors = Aura.colors
-    val density = LocalDensity.current
-
-    // The list, if a shape has already opened it. It brings its own dark and
-    // sits above this one, so from the moment it is up this layer stops
-    // painting the veil and only the drawing is left.
-    val paletteUp by GestureHelp.showing.collectAsState()
 
     // Every stroke of the shape. A cross, a letter with a bar, anything that
     // needs the hand to leave the glass and come back is more than one, and the
@@ -116,13 +102,6 @@ fun GestureSurface(
     // so two strokes in quick succession are one shape and a pause is the end.
     var settled by remember { mutableStateOf(0) }
     var verdict by remember { mutableStateOf<Verdict>(Verdict.None) }
-    // Bumped when the first stroke of a shape starts: the wait to see whether
-    // the hand is holding still rather than drawing.
-    var strokeStarts by remember { mutableIntStateOf(0) }
-    var hold by remember { mutableFloatStateOf(0f) }
-    // Set once the board has been opened, until every finger is off the glass.
-    var handedOff by remember { mutableStateOf(false) }
-    val stillness = with(density) { HOLD_SLOP_DP.dp.toPx() }
 
     // The veil and the light arrive together and leave together, so the whole
     // thing reads as one object appearing rather than three.
@@ -158,11 +137,6 @@ fun GestureSurface(
             is GestureMatch.Hit -> {
                 if (oneFingerMode) onOneFingerModeChange(false)
                 app.haptics.captured()
-                // Where the hand finished, for anything that wants to appear
-                // there rather than in the middle of the screen.
-                strokes.lastOrNull()?.lastOrNull()?.let {
-                    GestureHelp.noteAnchor(it.x, it.y)
-                }
                 verdict = Verdict.Hit
                 // The application's scope: a gesture that opens another app
                 // outlives the screen it was drawn on.
@@ -197,34 +171,6 @@ fun GestureSurface(
         }
     }
 
-    LaunchedEffect(strokeStarts) {
-        hold = 0f
-        if (strokeStarts == 0) return@LaunchedEffect
-        val began = withFrameMillis { it }
-        while (true) {
-            val t = withFrameMillis { it }
-            val first = points.firstOrNull()
-            if (!drawing || strokes.isNotEmpty() || first == null ||
-                points.any { (it - first).getDistance() > stillness }
-            ) {
-                hold = 0f
-                return@LaunchedEffect
-            }
-            hold = ((t - began) / HOLD_MS.toFloat()).coerceAtMost(1f)
-            if (hold >= 1f) break
-        }
-        val at = points.first()
-        handedOff = true
-        drawing = false
-        hold = 0f
-        points.clear()
-        strokes.clear()
-        verdict = Verdict.None
-        if (oneFingerMode) onOneFingerModeChange(false)
-        app.haptics.captured()
-        SketchHost.open(SketchOpening(boardId = null, originX = at.x, originY = at.y))
-    }
-
     // Double-tap opens a temporary canvas, not a sticky mode. If the next
     // stroke never comes, return the wallpaper to normal on its own.
     LaunchedEffect(oneFingerMode, drawing, strokes.isNotEmpty()) {
@@ -256,12 +202,6 @@ fun GestureSurface(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val down = event.changes.filter { it.pressed }
-                        if (handedOff) {
-                            // The rest of the touch that opened the board.
-                            event.changes.forEach { it.consume() }
-                            if (down.isEmpty()) handedOff = false
-                            continue
-                        }
                         val nextPoint = if (oneFingerMode) {
                             if (!drawing) {
                                 down.firstOrNull()?.also { singlePointerId = it.id }?.position
@@ -286,7 +226,6 @@ fun GestureSurface(
                                 }
                                 points.clear()
                                 points += nextPoint
-                                if (strokes.isEmpty()) strokeStarts++
                                 down.forEach { it.consume() }
                             }
 
@@ -327,12 +266,8 @@ fun GestureSurface(
             val fading = if (drawing) 1f else presence
             val tint = if (verdict == Verdict.Miss) MISS else colors.accent
 
-            // The room going quiet. Handed straight over once the palette is
-            // up: it paints the same dark at the same strength, one layer
-            // higher, and two of them stacked is a third thing again.
-            if (paletteUp == null) {
-                drawRect(GestureVeil.COLOUR.copy(alpha = GestureVeil.ALPHA * presence))
-            }
+            // The room going quiet.
+            drawRect(GestureVeil.colourFor(colors).copy(alpha = (if (colors.eInk) 0.82f else GestureVeil.ALPHA) * presence))
 
             // Every stroke of the shape, finished ones included. A cross
             // whose first line vanished the moment the finger came up would be
@@ -351,6 +286,15 @@ fun GestureSurface(
                         path.moveTo(stroke.first().x, stroke.first().y)
                         stroke.drop(1).forEach { path.lineTo(it.x, it.y) }
                     }
+                    if (colors.eInk) {
+                        // Papel: a pen line. Solid ink, round at the ends, no
+                        // glow — a glow is light, and paper has none.
+                        drawPath(
+                            path,
+                            brush = SolidColor(tint.copy(alpha = fading)),
+                            style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+                    } else {
                     // Four passes: a wide haze, then a bright core. Cheaper
                     // than a blur and it survives hardware rendering.
                     listOf(30f to 0.07f, 18f to 0.14f, 9f to 0.34f, 3.5f to 0.95f)
@@ -361,10 +305,11 @@ fun GestureSurface(
                                 style = Stroke(width = width),
                             )
                         }
+                    }
                     // The spark at the head, which is what makes it read as
                     // being drawn rather than having appeared. Only while a
-                    // finger is actually on the glass.
-                    if (drawing) {
+                    // finger is actually on the glass. Not on paper.
+                    if (drawing && !colors.eInk) {
                         val head = drawn.last().last()
                         drawCircle(tint.copy(alpha = 0.55f * fading), radius = 22f, center = head)
                         drawCircle(
@@ -374,25 +319,6 @@ fun GestureSurface(
                         )
                     }
                 }
-            }
-
-            // The board coming: a ring closing around the finger that holds
-            // still. Silent for the first moment, so a shape that is about to
-            // move never flickers one.
-            val shown = ((hold - 0.25f) / 0.75f).coerceIn(0f, 1f)
-            val at = points.firstOrNull()
-            if (shown > 0f && at != null) {
-                val r = 30.dp.toPx()
-                drawCircle(colors.accent.copy(alpha = 0.16f * shown), radius = r * (0.6f + 0.4f * shown), center = at)
-                drawArc(
-                    color = colors.accent.copy(alpha = 0.9f),
-                    startAngle = -90f,
-                    sweepAngle = 360f * shown,
-                    useCenter = false,
-                    topLeft = Offset(at.x - r, at.y - r),
-                    size = androidx.compose.ui.geometry.Size(r * 2, r * 2),
-                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round),
-                )
             }
         }
     }
@@ -411,12 +337,6 @@ private const val NEXT_STROKE_MS = 380L
 
 /** How long an armed one-finger canvas waits for the first stroke. */
 private const val ONE_FINGER_IDLE_MS = 1_600L
-
-/** How long a finger holds still on the drawing surface to open the board. */
-private const val HOLD_MS = 650L
-
-/** How far a holding finger may wander and still count as still. */
-private const val HOLD_SLOP_DP = 10
 
 private fun midpoint(a: Offset, b: Offset) = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
 

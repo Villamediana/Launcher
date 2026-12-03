@@ -3,18 +3,14 @@ package com.aura.launcher.ui.home
 import android.content.Intent
 import android.provider.AlarmClock
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -34,8 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,9 +50,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -103,20 +95,12 @@ fun HomeScreen(
     // theme decides, exactly as it always has. It is deliberately scoped to the
     // things that sit directly on the wallpaper: the cards below carry their own
     // surface, and forcing white text onto a white card only made it vanish.
-    //
-    // The animated backdrops carry their own light-or-dark answer: a night sky
-    // wants white ink even under a light theme, and a dawn wants dark ink even
-    // under a dark one. That answer overrides the [wallpaperInk] choice, because
-    // the setting only exists for photographs — nothing on the animated picker
-    // makes an ink question.
     val wallpaperInk: Boolean? = when {
         settings.wallpaperPath.isNotEmpty() -> when (settings.wallpaperInk) {
             com.aura.launcher.data.WallpaperInk.LIGHT -> true
             com.aura.launcher.data.WallpaperInk.DARK -> false
             com.aura.launcher.data.WallpaperInk.FOLLOW -> null
         }
-        settings.animatedWallpaper != com.aura.launcher.data.AnimatedWallpaper.NONE ->
-            inkForAnimatedWallpaper(settings.animatedWallpaper, colors.isDark)
         else -> null
     }
 
@@ -179,7 +163,6 @@ fun HomeScreen(
         }
     }
 
-    val timeText = remember(now) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(now) }
     val dateText = remember(now) {
         SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now)
             .replaceFirstChar { it.uppercase() }
@@ -263,14 +246,8 @@ fun HomeScreen(
             // stack them. Holding the clock used to open the face picker —
             // that moved to Settings › Widgets, because one gesture cannot
             // both rearrange the screen and configure what is under the thumb.
-            // Home 3, "Dia em linha": the calendar and the to-dos are stops on
-            // the day's line under the clock, so they do not appear twice.
-            val dayHome = settings.homeStyle == com.aura.launcher.data.HomeStyle.DAY
-            val order = remember(settings.homeLayout, settings.hiddenWidgets, dayHome) {
+            val order = remember(settings.homeLayout, settings.hiddenWidgets) {
                 HomeLayout.resolve(settings.homeLayout) { widget ->
-                    if (dayHome && (widget == com.aura.launcher.data.HomeWidget.CALENDAR || widget == com.aura.launcher.data.HomeWidget.TODO)) {
-                        return@resolve false
-                    }
                     // The clock's slot also carries the strip, so it survives
                     // the clock itself being turned off: somebody who wants the
                     // date and the battery without the big time still has a
@@ -303,22 +280,7 @@ fun HomeScreen(
                     OnWallpaperInk(wallpaperInk) { content() }
                 }
                 when (widget) {
-                    com.aura.launcher.data.HomeWidget.CLOCK -> if (dayHome) {
-                        OnWallpaperInk(wallpaperInk) {
-                            Column {
-                                CompactClock(
-                                    timeText = timeText,
-                                    dayText = remember(now) {
-                                        SimpleDateFormat("EEEE, d", Locale.getDefault()).format(now)
-                                    },
-                                    onTime = { openClockApp(context) },
-                                    onDay = { daySheetOpen = true },
-                                )
-                                Spacer(Modifier.height(22.dp))
-                                DayLine(app = app, onOpenDay = { daySheetOpen = true })
-                            }
-                        }
-                    } else OnWallpaperInk(wallpaperInk) {
+                    com.aura.launcher.data.HomeWidget.CLOCK -> OnWallpaperInk(wallpaperInk) {
                         Column {
                             if (settings.showClock) {
                                 HomeClock(
@@ -345,10 +307,6 @@ fun HomeScreen(
                         }
                     }
 
-                    com.aura.launcher.data.HomeWidget.TIMER -> Card { TimerCard(app = app) }
-
-                    com.aura.launcher.data.HomeWidget.TODO -> Card { TodoCard(app = app) }
-
                     com.aura.launcher.data.HomeWidget.NOW_PLAYING -> NowPlayingCard()
 
                     com.aura.launcher.data.HomeWidget.CALENDAR ->
@@ -358,10 +316,6 @@ fun HomeScreen(
 
                     com.aura.launcher.data.HomeWidget.MAP -> Card { MapCard(app = app) }
 
-                    com.aura.launcher.data.HomeWidget.NOW -> Card { NowCard(app = app) }
-
-                    com.aura.launcher.data.HomeWidget.SKY -> Card { SkyCard() }
-
                     else -> Unit
                 }
             }
@@ -369,7 +323,7 @@ fun HomeScreen(
             Spacer(Modifier.weight(1f))
 
             AnimatedVisibility(
-                visible = favorites.isNotEmpty() && (!dayHome || settings.dayFavorites),
+                visible = favorites.isNotEmpty(),
                 enter = fadeIn(tween(240)) + slideInVertically { it / 4 },
                 exit = fadeOut(tween(160)) + slideOutVertically { it / 4 },
             ) {
@@ -569,27 +523,4 @@ private fun DrawerHint(onClick: () -> Unit, enabled: Boolean = true) {
             modifier = Modifier.size(22.dp).alpha(0.7f),
         )
     }
-}
-
-/**
- * The ink each animated backdrop asks for.
- *
- * Not a decision the user makes, because none of these backdrops has an
- * ambiguous answer: a night sky is dark whichever theme is on, and a page of
- * paper is light whichever theme is on. Returning true means "light ink" (the
- * scheme's near-white), false means "dark ink" (the near-black), and null
- * means "follow the current theme" — which is what a scheme whose fond is the
- * theme's own paper wants.
- */
-private fun inkForAnimatedWallpaper(
-    kind: com.aura.launcher.data.AnimatedWallpaper,
-    isDark: Boolean,
-): Boolean? = when (kind) {
-    com.aura.launcher.data.AnimatedWallpaper.NONE -> null
-    // Both of these are photographs of a night, and a night does not turn pale
-    // because the launcher is set to light: the fond is dark, so the ink is
-    // light. It is the same bargain a photographic wallpaper already makes —
-    // choosing a picture is choosing the brightness behind the clock.
-    com.aura.launcher.data.AnimatedWallpaper.NIGHT_SKY,
-    com.aura.launcher.data.AnimatedWallpaper.CONSTELLATION -> true
 }

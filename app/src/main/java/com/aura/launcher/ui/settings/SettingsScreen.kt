@@ -1,20 +1,11 @@
 package com.aura.launcher.ui.settings
 
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import android.Manifest
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -25,8 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,43 +34,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Laptop
-import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Draw
-import androidx.compose.material.icons.rounded.Gesture
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -120,25 +74,18 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aura.launcher.AuraApp
-import com.aura.launcher.control.ScreenController
 import com.aura.launcher.data.Settings
-import com.aura.launcher.ui.components.ActionButton
 import com.aura.launcher.ui.onboarding.rememberHomeRoleState
 import com.aura.launcher.ui.components.PaperCard
 import androidx.compose.ui.text.style.TextOverflow
 import com.aura.launcher.R
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.aura.launcher.data.AppLanguage
 import com.aura.launcher.ui.defaultLanguageFor
 import com.aura.launcher.ui.theme.Aura
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
@@ -283,6 +230,7 @@ fun SettingsScreen(
                 text = when (route) {
                     SettingsRoute.ROOT -> stringResource(R.string.settings_title)
                     SettingsRoute.TELA -> worldTitle(World.TELA)
+                    SettingsRoute.WIDGETS -> worldTitle(World.WIDGETS)
                     SettingsRoute.ACOES -> worldTitle(World.ACOES)
                     SettingsRoute.DADOS -> worldTitle(World.DADOS)
                 },
@@ -328,20 +276,13 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp),
         ) {
-            // Three places, by what the person wants.
+            // Four pages, by what the person wants.
             when (shown) {
                 SettingsRoute.ROOT -> WorldsRoot(app = app, settings = settings, onOpen = { route = it.route })
-                SettingsRoute.TELA -> {
-                    HomeLookPicker(settings = settings, update = ::update)
-                    HomeSubscreen(app = app, settings = settings, update = ::update)
-                    Spacer(Modifier.height(18.dp))
-                    WidgetsSettings(app = app, settings = settings, update = ::update)
-                }
+                SettingsRoute.TELA -> HomeSubscreen(app = app, settings = settings, update = ::update)
+                SettingsRoute.WIDGETS -> WidgetsSettings(app = app, settings = settings, update = ::update)
                 SettingsRoute.ACOES -> GesturesSubscreen(app = app)
-                SettingsRoute.DADOS -> {
-                    DataSubscreen(app = app, settings = settings, update = ::update)
-                    SystemSubscreen(app = app, settings = settings, update = ::update)
-                }
+                SettingsRoute.DADOS -> SystemSubscreen(app = app, settings = settings, update = ::update)
             }
             Spacer(Modifier.height(48.dp))
         }
@@ -405,58 +346,6 @@ private fun DefaultLauncherRow() {
  * description give each block a shape you can find by scanning rather than by
  * reading every row.
  */
-/**
- * A [SettingsCategory] with its open/closed state kept locally. Every
- * subscreen wraps its groups in one of these so the section arrives
- * folded — nothing here decides for the user which block they want
- * open. Tap the header, it expands; tap again, it folds. State does
- * not survive leaving the subscreen on purpose: coming back to a
- * cleanly-folded panel is easier than remembering which fold was
- * still open from last time.
- */
-@Composable
-private fun CollapsibleSection(
-    icon: ImageVector,
-    title: String,
-    subtitle: String? = null,
-    /**
-     * Whether this one arrives open.
-     *
-     * For the first section of a subscreen whose whole point is one choice —
-     * which engine answers, which language the interface is in. Those used to
-     * sit outside the folds entirely, which made them look like a different
-     * kind of thing from everything under them; open by default says "start
-     * here" without breaking the pattern.
-     */
-    initiallyOpen: Boolean = false,
-    /**
-     * Whether the fold draws a card around what it contains.
-     *
-     * True for a fold that is a list of rows — switches, choices, sliders —
-     * which is the one thing a card is for. False for the sections whose
-     * content already builds its own cards, and those are most of them:
-     * shortcuts, schedules, memories, servers, permissions. Those were
-     * arriving inside a *second* card, and a card inside a card does not read
-     * as nesting. It reads as a border pressed up against another border, and
-     * the loose lines of prose that live between those inner cards — every
-     * [Hint] in the section — were left squeezed against an edge that should
-     * never have been drawn around them.
-     */
-    boxed: Boolean = true,
-    content: @Composable () -> Unit,
-) {
-    var open by remember { mutableStateOf(initiallyOpen) }
-    SettingsCategory(
-        icon = icon,
-        title = title,
-        subtitle = subtitle,
-        open = open,
-        onToggle = { open = !open },
-    ) {
-        if (boxed) SettingsGroup { content() } else content()
-    }
-}
-
 @Composable
 private fun SectionHeader(icon: ImageVector, title: String, subtitle: String) {
     val colors = Aura.colors
@@ -525,15 +414,8 @@ private fun HiddenAppsSection(app: AuraApp) {
     }
     if (entries.isEmpty()) return
 
-    // Folded like every other block on the subscreen. It used to draw its own
-    // header and sit permanently open below the folds, which read as a section
-    // that had forgotten to close rather than as a deliberate exception.
-    CollapsibleSection(
-        icon = Icons.Rounded.VisibilityOff,
-        title = stringResource(R.string.settings_hidden_apps_title),
-        subtitle = if (entries.size == 1) stringResource(R.string.settings_hidden_apps_one)
-        else stringResource(R.string.settings_hidden_apps_many, entries.size),
-    ) {
+    GroupLabel(stringResource(R.string.settings_hidden_apps_title))
+    SettingsGroup {
         entries.forEachIndexed { index, entry ->
             if (index > 0) Divider()
             SwipeAwayRow(
@@ -689,124 +571,6 @@ internal fun SwipeAwayRow(
                     .clickable(onClick = onAction)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             )
-        }
-    }
-}
-
-/**
- * A folded-away part of the settings.
- *
- * There are a dozen sections now, and a dozen sections in one column is not a
- * settings screen, it is a scroll. Folding them behind six rows means the page
- * opens as a list of places rather than a wall of switches, and the one thing
- * anybody changes in a hurry — which model answers — stays where it always was,
- * above all of this and never folded.
- *
- * Only one is open at a time. Several open at once rebuilds the wall, slowly.
- */
-@Composable
-private fun SettingsCategory(
-    icon: ImageVector,
-    title: String,
-    subtitle: String?,
-    open: Boolean,
-    onToggle: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val colors = Aura.colors
-    val turn by animateFloatAsState(
-        targetValue = if (open) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
-        label = "categoryChevron",
-    )
-    val lit by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 600f), label = "categoryLit")
-    // Rises into place once, like the doors on the first page.
-    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 420f)) }
-    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 800f), label = "categoryPress")
-
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 10.dp)
-            .graphicsLayer {
-                val e = enter.value
-                translationY = (1f - e) * 14.dp.toPx()
-                alpha = e.coerceIn(0f, 1f)
-            },
-    ) {
-        // The section's door: a card of its own, with the picture-first icon
-        // block the rest of Ajustes uses. Open, it warms a little.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer {
-                    val sc = 1f - 0.015f * press
-                    scaleX = sc
-                    scaleY = sc
-                }
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.surface)
-                .background(colors.accent.copy(alpha = 0.06f * lit))
-                .border(1.dp, if (open) colors.accent.copy(alpha = 0.35f) else colors.hairline, RoundedCornerShape(22.dp))
-                .clickable(interactionSource = interaction, indication = null, onClick = onToggle)
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (open) colors.accent else colors.accent.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, null, tint = if (open) Color.White else colors.accent, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
-                    color = colors.ink,
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Box(
-                Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(colors.ink.copy(alpha = 0.05f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = colors.inkMuted,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer { rotationZ = turn },
-                )
-            }
-        }
-
-        androidx.compose.animation.AnimatedVisibility(
-            visible = open,
-            enter = androidx.compose.animation.expandVertically(spring(dampingRatio = 0.9f, stiffness = 700f)) +
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180, delayMillis = 40)),
-            exit = androidx.compose.animation.shrinkVertically(spring(dampingRatio = 0.95f, stiffness = 900f)) +
-                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(110)),
-        ) {
-            Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)) { content() }
         }
     }
 }
@@ -1200,11 +964,12 @@ internal fun PrimaryAction(
  * with. A subscreen is entered from the ROOT cards and left with the header's
  * back arrow (or the Android back button, wired via BackHandler above).
  */
-private enum class SettingsRoute { ROOT, TELA, ACOES, DADOS }
+private enum class SettingsRoute { ROOT, TELA, WIDGETS, ACOES, DADOS }
 
 private val World.route: SettingsRoute
     get() = when (this) {
         World.TELA -> SettingsRoute.TELA
+        World.WIDGETS -> SettingsRoute.WIDGETS
         World.ACOES -> SettingsRoute.ACOES
         World.DADOS -> SettingsRoute.DADOS
     }
@@ -1254,44 +1019,16 @@ internal fun GroupLabel(text: String) {
     )
 }
 
-/** The gestures: shapes drawn on the home screen, the drawer or the lock screen, and what each one does. */
+/** The gestures: shapes drawn on the home screen or the drawer, and what each one does. */
 @Composable
 private fun GesturesSubscreen(app: AuraApp) {
-    val gestureList by app.gestures.gestures.collectAsState()
-    CollapsibleSection(
-        icon = Icons.Rounded.Draw,
-        title = stringResource(R.string.settings_category_gestures_title),
-        subtitle = countSubtitle(gestureList.size),
-        initiallyOpen = true,
-        boxed = false,
-    ) { GesturesSection(app) }
-
-    val boards by app.boards.entries.collectAsState()
-    LaunchedEffect(Unit) { app.boards.refresh() }
-    CollapsibleSection(
-        icon = Icons.Rounded.Gesture,
-        title = stringResource(R.string.settings_category_drawings_title),
-        subtitle = countSubtitle(boards.size),
-        boxed = false,
-    ) { DrawingsSection(app) }
+    // Straight to the list: Ações is the gestures and nothing else.
+    GesturesSection(app)
 }
 
 /**
- * A short subtitle for a category card: a count, or a single dash when the
- * list is empty. The old subtitles were paragraphs describing the feature —
- * information the icon and title already carried — and made the page look
- * ten pages long. See [CollapsibleSection].
- */
-@Composable
-private fun countSubtitle(count: Int): String = when (count) {
-    0 -> "—"
-    1 -> stringResource(R.string.settings_count_one)
-    else -> stringResource(R.string.settings_count_many, count)
-}
-
-/**
- * System settings — language, permissions and self-update. The things that
- * decide what the launcher is allowed to do and how it stays current.
+ * System settings — language, permissions and hidden apps. The things that
+ * decide what the launcher is allowed to do.
  */
 @Composable
 private fun SystemSubscreen(
@@ -1299,14 +1036,9 @@ private fun SystemSubscreen(
     settings: Settings,
     update: ((Settings) -> Settings) -> Unit,
 ) {
-    // A fold like the two under it. It was a bare card, on the reasoning that
-    // one choice is not a category — which left the first thing on the page
-    // looking like a different kind of object from everything below it, and
-    // the page reading as an exception followed by a pattern.
-    CollapsibleSection(
-        icon = Icons.Rounded.Language,
-        title = stringResource(R.string.settings_language_title),
-    ) {
+    // One page, read top to bottom: no folds to open. Each block is short
+    // enough to be seen whole, and a label says what it is.
+    SettingsGroup {
         ChoiceRow(
             title = stringResource(R.string.settings_language_title),
             options = AppLanguage.entries.map {
@@ -1321,30 +1053,9 @@ private fun SystemSubscreen(
         )
     }
 
-    CollapsibleSection(
-        icon = Icons.Rounded.Shield,
-        title = stringResource(R.string.settings_category_permissions_title),
-        boxed = false,
-    ) { PermissionsSection(app) }
+    GroupLabel(stringResource(R.string.settings_category_permissions_title))
+    PermissionsSection(app)
 
-    CollapsibleSection(
-        icon = Icons.Rounded.SystemUpdate,
-        title = stringResource(R.string.settings_category_update_title),
-        boxed = false,
-    ) { UpdaterSection(app) }
-}
-
-/**
- * The apps hidden from the drawer, when there are any.
- */
-@Composable
-private fun DataSubscreen(
-    app: AuraApp,
-    settings: Settings,
-    update: ((Settings) -> Settings) -> Unit,
-) {
-    // Absent entirely when nothing is hidden — an empty fold would only
-    // advertise a feature by describing it.
     HiddenAppsSection(app)
 }
 

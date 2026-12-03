@@ -27,6 +27,8 @@ data class AuraColors(
     val sage: Color,
     val danger: Color,
     val isDark: Boolean,
+    /** The Papel theme: no colour, no glow, no motion. See EInk.kt. */
+    val eInk: Boolean = false,
 )
 
 val LightAura = AuraColors(
@@ -63,6 +65,32 @@ val DarkAura = AuraColors(
     sage = Color(0xFF97A585),
     danger = Color(0xFFE0705F),
     isDark = true,
+)
+
+/**
+ * Papel: a warm sheet of book paper and the brown-black of printed ink, and
+ * nothing in between that is not one of those two at some strength. Cream
+ * rather than the cold grey of a bare e-ink panel — this is the page under a
+ * reading lamp. The accent is the ink itself — a book has no brand colour —
+ * and the hairline is darker than on the other themes, because with no
+ * shadows a border is the only thing that says where a card ends. The
+ * texture of the sheet is laid over everything by PaperTexture.
+ */
+val PaperAura = AuraColors(
+    paper = Color(0xFFF0E8D8),
+    paperDeep = Color(0xFFE6DCC8),
+    surface = Color(0xFFF0E8D8),
+    surfaceRaised = Color(0xFFF5EEE1),
+    ink = Color(0xFF2B241C),
+    inkMuted = Color(0xFF5E5447),
+    inkFaint = Color(0xFF8F8473),
+    hairline = Color(0x4D2B241C),
+    accent = Color(0xFF2B241C),
+    accentSoft = Color(0x172B241C),
+    sage = Color(0xFF5E5447),
+    danger = Color(0xFF2B241C),
+    isDark = false,
+    eInk = true,
 )
 
 val LocalAuraColors = staticCompositionLocalOf { LightAura }

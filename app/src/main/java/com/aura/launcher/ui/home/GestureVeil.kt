@@ -22,6 +22,14 @@ object GestureVeil {
     /** Never opaque: the wallpaper holding its breath, not a different screen. */
     val COLOUR = Color(0xFF080706)
 
+    /**
+     * The veil for [colors]. On Papel the room does not go dark — a page
+     * cannot — it goes pale: the paper itself laid over what was there, so
+     * the shape drawn in ink on top is the only dark thing left.
+     */
+    fun colourFor(colors: com.aura.launcher.ui.theme.AuraColors): Color =
+        if (colors.eInk) colors.paper else COLOUR
+
     const val ALPHA = 0.62f
 
     private val holders = mutableSetOf<Any>()

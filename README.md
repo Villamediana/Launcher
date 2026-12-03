@@ -18,17 +18,18 @@ Sem feed, sem assistente, sem barulho — só a sua tela inicial, do jeito que v
 ## ✍️ Desenhe para abrir
 
 O que mais faz falta depois de usar: **gestos desenhados com dois dedos**.
-Um círculo abre a câmera, um "M" abre a música, um raio liga a lanterna. Na home, na gaveta — e, com o serviço de acessibilidade, até por cima da tela de bloqueio e de outros apps.
+Um círculo abre a câmera, um "M" abre a música. Na home e na gaveta.
 
-Cada gesto abre o que você quiser: um app, um atalho dentro de um app, um link, voltar, recentes, a cortina de notificações.
+Cada gesto abre um app, o que você escolher.
 
 ## O que tem
 
-- 🏠 **Home em dois estilos** — *Dia em linha* ou *Clássico*, com relógios e clima ao vivo.
-- 🧩 **Widgets que você arrasta** — relógio, timer, tarefas, música tocando, agenda, notificações, mapa, "agora", céu.
+- 🏠 **Home clássica** — o relógio grande, a temperatura e os seus favoritos.
+- 🧩 **Widgets que você arrasta** — relógio, música tocando, agenda, notificações e mapa.
 - 🔎 **Gaveta que entende você** — busca tolerante a erro de digitação e acento, índice alfabético na borda, apps ocultos, apelidos e atalhos.
-- 🌄 **Papéis de parede** — foto ou animados, tema claro e escuro.
-- 💾 **Backup** — gestos, tarefas, papel de parede, preferências e listas num arquivo só.
+- 🌄 **Papel de parede** — papel ou uma foto sua, tema claro e escuro.
+- 📖 **Tema Papel** — o launcher inteiro como uma tela de e-ink: só tinta e papel, letra de livro, sem animação, a página "pisca" ao trocar.
+- 💾 **Backup** — gestos, papel de parede, preferências e listas num arquivo só.
 - 🌍 **Português, español, English.**
 
 ## Compilar
@@ -69,11 +70,10 @@ Sem esse arquivo, o build de release sai sem assinatura — o de debug funciona 
 app/src/main/java/com/aura/launcher/
   apps/        índice e busca da gaveta
   gestures/    reconhecimento dos gestos desenhados
-  sketch/      modelo dos traços
   ui/home      home, widgets e camada de gestos
   ui/drawer    gaveta de apps
   ui/settings  configurações
-  ui/theme     temas e papéis de parede animados
+  ui/theme     temas e papel de parede
 ```
 
 - `applicationId`: `com.villamediana.launcher` — o código Kotlin continua no pacote `com.aura.launcher`.

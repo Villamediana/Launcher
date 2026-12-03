@@ -3,13 +3,6 @@ package com.aura.launcher.data
 import com.aura.launcher.ui.theme.ThemeMode
 
 /**
- * How the home screen is laid out. DAY (Home 3, "Dia em linha"): a compact
- * clock over the day as a line — now, what is coming, reminders, tomorrow —
- * with the apps a swipe away. CLASSIC: the clock and the favourites.
- */
-enum class HomeStyle { DAY, CLASSIC }
-
-/**
  * The languages the interface is translated into.
  *
  * A closed list rather than "whatever the system is set to", because a launcher
@@ -23,16 +16,15 @@ enum class AppLanguage { ENGLISH, PORTUGUESE, SPANISH }
  * What a new install does *not* show: everything but the basics.
  *
  * A first home screen is the clock, the date, the agenda, the weather and the
- * battery — plus the to-do card, which draws nothing until there is something
- * on it. The rest (timer, music, notifications, map, "now", sky) is one switch
- * away in Settings › Widgets. A phone that already stored its own choice keeps
+ * battery. The rest (music, notifications, map) is one switch away in
+ * Settings › Widgets. A phone that already stored its own choice keeps
  * it: this is only the default for a key that was never written.
  */
 val DEFAULT_HIDDEN_WIDGETS: Set<String> = HomeWidget.entries
     .filterNot {
         it in setOf(
             HomeWidget.CLOCK, HomeWidget.DATE, HomeWidget.CALENDAR,
-            HomeWidget.WEATHER, HomeWidget.BATTERY, HomeWidget.TODO,
+            HomeWidget.WEATHER, HomeWidget.BATTERY,
         )
     }
     .map { it.id }
@@ -68,36 +60,6 @@ enum class ClockStyle { PAPER, BOLD, RING, MATRIX, TYPE, ANALOG, MINIMAL, EDITOR
 enum class WallpaperInk { FOLLOW, LIGHT, DARK }
 
 /**
- * The animated backdrops the launcher can draw when no photograph is set.
- *
- * These are not videos and not GIFs. Each one is a small Compose scene painted
- * on the home surface — cheap enough to leave running all day, deliberate
- * enough to feel like something rather than a screensaver from someone else's
- * app. NONE means "paper", the historical background.
- *
- * A user-picked photograph in `wallpaperPath` still wins over any choice here:
- * this is what fills the space when no picture is set, so the phone never has
- * to sit on a flat swatch just because the person did not bring their own art.
- */
-enum class AnimatedWallpaper {
-    /** Flat paper — the launcher's historical background. */
-    NONE,
-
-    /**
-     * A lake under a crescent moon: the moon crosses on a slow arc, thin cloud
-     * drifts in front of it and dims it, and the light it lays on the water
-     * dims with it.
-     */
-    NIGHT_SKY,
-
-    /**
-     * A star chart drawing itself: Cassiopeia, Orion and the Plough take turns
-     * tracing star to star, hold, and let go.
-     */
-    CONSTELLATION,
-}
-
-/**
  * Everything the launcher lets the person choose, read from one DataStore file.
  */
 @kotlinx.serialization.Serializable
@@ -122,16 +84,7 @@ data class Settings(
      * value means the user has actually answered.
      */
     val language: AppLanguage? = null,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM,
-
-    /** The home's layout. See [HomeStyle]. */
-    val homeStyle: HomeStyle = HomeStyle.DAY,
-
-    /** The home's sky follows the weather: rain, storms, snow, fog, sun, night. */
-    val liveWeather: Boolean = false,
-
-    /** The favourites under the day's line, as on the classic home. */
-    val dayFavorites: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.PAPER,
 
     val hapticsEnabled: Boolean = true,
     /** Which of the clock designs the home screen renders. */
@@ -161,15 +114,6 @@ data class Settings(
      */
     val wallpaperDim: Float = 0f,
     /**
-     * A drawn, breathing backdrop for the home screen.
-     *
-     * Only used when [wallpaperPath] is empty — a photograph the user picked
-     * still wins, always. The default is [AnimatedWallpaper.NONE], which is
-     * exactly the paper look Aura has always had, so an install that never
-     * opens the setting looks the same as before.
-     */
-    val animatedWallpaper: AnimatedWallpaper = AnimatedWallpaper.NONE,
-    /**
      * Widgets the user has taken off the home screen, by [HomeWidget.id].
      *
      * Stored as the exception rather than the selection so that a widget which
@@ -186,15 +130,6 @@ data class Settings(
      * install starts from and what stays until somebody drags something.
      */
     val homeLayout: String = "",
-    /**
-     * Whether the lock screen carries a strip to draw gestures from.
-     *
-     * A switch rather than a silent capability: what it allows is a layer in
-     * front of the keyguard, and somebody who would rather not have one should
-     * be able to say so in one place. Nothing runs from it without the
-     * system's own unlock either way.
-     */
-    val lockGestures: Boolean = false,
 ) {
     // ------------------------------------------------------ home composition --
     //
@@ -235,12 +170,6 @@ data class Settings(
 
     /** The notification list on the home screen. Needs notification access. */
     val showNotifications: Boolean get() = shows(HomeWidget.NOTIFICATIONS)
-
-    /** The stopwatch and countdown card. */
-    val showTimer: Boolean get() = shows(HomeWidget.TIMER)
-
-    /** The to-do card: what is owed today, one tap to tick it off. */
-    val showTodo: Boolean get() = shows(HomeWidget.TODO)
 
     /**
      * A card for whatever is playing — music or video — under the clock.

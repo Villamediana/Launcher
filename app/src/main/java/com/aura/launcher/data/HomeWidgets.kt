@@ -23,14 +23,10 @@ enum class HomeWidget(
     DATE("date"),
     BATTERY("battery"),
     WEATHER("weather"),
-    TIMER("timer"),
-    TODO("todo"),
     NOW_PLAYING("now_playing"),
     CALENDAR("calendar"),
     NOTIFICATIONS("notifications"),
     MAP("map"),
-    NOW("now"),
-    SKY("sky"),
     ;
 
     companion object {

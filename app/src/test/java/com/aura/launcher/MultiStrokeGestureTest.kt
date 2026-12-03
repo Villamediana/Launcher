@@ -46,7 +46,7 @@ class MultiStrokeGestureTest {
         id = name,
         name = name,
         templates = drawings.map { GestureShape.normaliseStrokes(it).saved() },
-        actions = listOf(GestureAction.ShowGestures),
+        actions = listOf(GestureAction.OpenApp("com.example.notes", "Notes")),
     )
 
     @Test

@@ -1,12 +1,9 @@
 package com.aura.launcher.ui.settings
 
 import android.Manifest
-import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +23,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -41,9 +37,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -55,8 +48,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.aura.launcher.AuraApp
 import com.aura.launcher.R
-import com.aura.launcher.control.ScreenController
-import com.aura.launcher.control.SensitiveApps
 import com.aura.launcher.notifications.NotificationHub
 import com.aura.launcher.ui.theme.Aura
 import kotlinx.coroutines.launch
@@ -97,19 +88,6 @@ fun PermissionsSection(app: AuraApp) {
     // Allow tap opens whichever Android surface grants it.
     SettingsGroup {
         PermissionRow(
-            icon = Icons.Rounded.Notifications,
-            title = stringResource(R.string.perm_notifications_title),
-            granted = remember(tick) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) true
-                else isGranted(context, Manifest.permission.POST_NOTIFICATIONS)
-            },
-        ) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                scope.launch { app.permissionRequester(Manifest.permission.POST_NOTIFICATIONS); tick++ }
-            }
-        }
-        Divider()
-        PermissionRow(
             icon = Icons.Rounded.LocationOn,
             title = stringResource(R.string.perm_location_title),
             granted = remember(tick) { isGranted(context, Manifest.permission.ACCESS_COARSE_LOCATION) },
@@ -130,78 +108,6 @@ fun PermissionsSection(app: AuraApp) {
             title = stringResource(R.string.perm_notif_access_title),
             granted = remember(tick) { NotificationHub.hasAccess(context) },
         ) { openSpecial(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        Divider()
-        // The gesture service, and the one thing that turns it off without
-        // being asked: a banking app coming to the front. That used to be announced
-        // on the home screen, which is both the wrong place — nothing about it
-        // is urgent, and it appeared on every trip to the bank — and the wrong
-        // shape, a pill in the middle of somebody's wallpaper. It belongs here,
-        // under the switch it is talking about.
-        val pausedFor = remember(tick) {
-            if (SensitiveApps.wasAutoPaused(context)) {
-                SensitiveApps.pausedForLabel(context)
-                    ?: context.getString(R.string.home_paused_fallback)
-            } else {
-                null
-            }
-        }
-        PermissionRow(
-            icon = Icons.Rounded.TouchApp,
-            title = stringResource(R.string.perm_accessibility_title),
-            granted = remember(tick) { ScreenController.isEnabledInSettings(context) },
-            note = pausedFor?.let { stringResource(R.string.perm_accessibility_paused, it) },
-        ) { ScreenController.openAccessibilitySettings(context) }
-
-        Divider()
-        // The way out of re-enabling by hand after every bank: a permission no
-        // app can request, given once from a computer. The row copies the
-        // command; with it granted, the service comes back by itself when
-        // the home screen does.
-        val selfEnable = remember(tick) { ScreenController.canSelfEnable(context) }
-        PermissionRow(
-            icon = Icons.Rounded.TouchApp,
-            title = stringResource(R.string.perm_self_enable_title),
-            granted = selfEnable,
-            note = if (selfEnable) null else stringResource(R.string.perm_self_enable_note),
-        ) {
-            val command = "adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
-            context.getSystemService(android.content.ClipboardManager::class.java)
-                ?.setPrimaryClip(android.content.ClipData.newPlainText("adb", command))
-            android.widget.Toast.makeText(context, R.string.perm_self_enable_copied, android.widget.Toast.LENGTH_LONG).show()
-        }
-
-        Divider()
-        PermissionRow(
-            icon = Icons.Rounded.Layers,
-            title = stringResource(R.string.perm_overlay_title),
-            granted = remember(tick) { Settings.canDrawOverlays(context) },
-        ) {
-            val uri = Uri.parse("package:${context.packageName}")
-            openSpecial(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, uri))
-        }
-        Divider()
-        PermissionRow(
-            icon = Icons.Rounded.Schedule,
-            title = stringResource(R.string.perm_exact_alarm_title),
-            granted = remember(tick) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) true
-                else (context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)
-                    ?.canScheduleExactAlarms() == true
-            },
-        ) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                openSpecial(context, Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
-            }
-        }
-        Divider()
-        PermissionRow(
-            icon = Icons.Rounded.SystemUpdate,
-            title = stringResource(R.string.perm_install_title),
-            granted = remember(tick) { context.packageManager.canRequestPackageInstalls() },
-        ) {
-            val uri = Uri.parse("package:${context.packageName}")
-            openSpecial(context, Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, uri))
-        }
     }
 }
 

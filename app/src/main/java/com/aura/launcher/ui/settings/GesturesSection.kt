@@ -85,61 +85,6 @@ fun GesturesSection(app: AuraApp) {
         }
     }
 
-    // The same shapes, on the lock screen. Here rather than with the
-    // permission it needs, because this is a thing gestures can do and this is
-    // the page about gestures — the grant it leans on is one line away in
-    // System, and this says so when it is missing.
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val settings by app.currentSettings.collectAsState()
-    val accessibility = remember {
-        com.aura.launcher.control.ScreenController.isEnabledInSettings(context)
-    }
-    Spacer(Modifier.height(18.dp))
-    SettingsGroup {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.lock_gestures_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (accessibility) colors.ink else colors.inkFaint,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = stringResource(
-                        if (accessibility) R.string.lock_gestures_subtitle
-                        else R.string.lock_gestures_needs_accessibility
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkFaint,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = settings.lockGestures && accessibility,
-                enabled = accessibility,
-                onCheckedChange = { on ->
-                    app.scope.launch {
-                        app.settingsRepository.update { it.copy(lockGestures = on) }
-                        // The strip is put up and taken down by the service,
-                        // which does not watch settings — so it is told.
-                        com.aura.launcher.control.AuraAccessibilityService.instance
-                            ?.let { service -> com.aura.launcher.lock.LockCanvas.sync(service) }
-                    }
-                },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.surfaceRaised,
-                    checkedTrackColor = colors.accent,
-                    uncheckedThumbColor = colors.inkFaint,
-                    uncheckedTrackColor = colors.surface,
-                    uncheckedBorderColor = colors.hairline,
-                ),
-            )
-        }
-    }
-
     if (creating || building != null) {
         GestureBuilder(
             app = app,

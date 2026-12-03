@@ -16,6 +16,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.aura.launcher.ui.AuraRoot
+import com.aura.launcher.ui.theme.isDark
 import com.aura.launcher.ui.theme.WallpaperCache
 import com.aura.launcher.ui.theme.WallpaperStore
 import kotlinx.coroutines.CompletableDeferred
@@ -70,9 +71,6 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         paintWallpaperBehindEverything()
 
-        if (intent?.action == com.aura.launcher.updater.UpdateInstallReceiver.ACTION_INSTALL) {
-            com.aura.launcher.updater.UpdateInstallReceiver.installFromNotification(app)
-        }
 
         app.permissionRequester = requestPermission
 
@@ -89,6 +87,18 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(settings.hideStatusBar) {
                 hideStatusBar = settings.hideStatusBar
                 applySystemBars()
+            }
+
+            // Dark status-bar icons on a light page, light ones on a dark page —
+            // by the launcher's theme, not the phone's. On Papel with the phone
+            // in dark mode the icons would otherwise be white on paper.
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            LaunchedEffect(settings.themeMode, systemDark) {
+                val light = !settings.themeMode.isDark(this@MainActivity)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = light
+                    isAppearanceLightNavigationBars = light
+                }
             }
 
             AuraRoot(app = app, settings = settings)
@@ -203,20 +213,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         com.aura.launcher.ui.theme.Ambient.touched()
         applySystemBars()
-        // The once-a-day update look. Quiet unless there is something new, and
-        // then it is one notification with an install button.
-        app.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { app.updater.checkInBackground(BuildConfig.VERSION_CODE) }
-        }
-        // Back on the home screen after a bank: if the launcher was allowed to
-        // switch its own service on (granted once over adb), it comes back by
-        // itself and the "paused" notification goes away.
-        if (com.aura.launcher.control.SensitiveApps.wasAutoPaused(this) &&
-            com.aura.launcher.control.ScreenController.selfEnable(this)
-        ) {
-            com.aura.launcher.control.SensitiveApps.clearAutoPause(this)
-            com.aura.launcher.control.ScreenControlPausedNotification.dismiss(this)
-        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -229,9 +225,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == com.aura.launcher.updater.UpdateInstallReceiver.ACTION_INSTALL) {
-            com.aura.launcher.updater.UpdateInstallReceiver.installFromNotification(app)
-        }
     }
 
     override fun onDestroy() {

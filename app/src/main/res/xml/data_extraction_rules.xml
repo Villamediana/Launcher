@@ -3,8 +3,6 @@
     <cloud-backup>
         <include domain="sharedpref" path="." />
         <include domain="file" path="gestures.json" />
-        <include domain="file" path="todo.json" />
-        <include domain="file" path="care.json" />
         <include domain="file" path="wallpaper" />
         <!-- The DataStore and mcp_servers.json contain credentials and are not
              in this whitelist. Models and derived logs/profiles are omitted too. -->

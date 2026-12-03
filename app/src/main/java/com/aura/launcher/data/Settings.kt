@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.aura.launcher.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -36,9 +35,6 @@ private fun Preferences.toSettings(): Settings {
         language = this[SettingsRepository.Keys.language]
             ?.let { name -> AppLanguage.entries.firstOrNull { it.name == name } },
         themeMode = this[SettingsRepository.Keys.themeMode].toEnum(d.themeMode),
-        homeStyle = this[SettingsRepository.Keys.homeStyle].toEnum(d.homeStyle),
-        dayFavorites = this[SettingsRepository.Keys.dayFavorites] ?: d.dayFavorites,
-        liveWeather = this[SettingsRepository.Keys.liveWeather] ?: d.liveWeather,
         hapticsEnabled = this[SettingsRepository.Keys.haptics] ?: d.hapticsEnabled,
         clockStyle = this[SettingsRepository.Keys.clockStyle]
             ?.let { name -> ClockStyle.entries.firstOrNull { it.name == name } }
@@ -49,14 +45,12 @@ private fun Preferences.toSettings(): Settings {
             ?: d.wallpaperInk,
         wallpaperDim = (this[SettingsRepository.Keys.wallpaperDim] ?: d.wallpaperDim)
             .coerceIn(0f, 1f),
-        animatedWallpaper = this[SettingsRepository.Keys.animatedWallpaper].toEnum(d.animatedWallpaper),
         hiddenWidgets = this[SettingsRepository.Keys.hiddenWidgets]
             ?.split('\n')
             ?.filter { it.isNotBlank() }
             ?.toSet()
             ?: d.hiddenWidgets,
         homeLayout = this[SettingsRepository.Keys.homeLayout] ?: d.homeLayout,
-        lockGestures = this[SettingsRepository.Keys.lockGestures] ?: d.lockGestures,
     )
 }
 
@@ -77,20 +71,18 @@ class SettingsRepository(
         val onboarded = booleanPreferencesKey("onboarded")
         val onboardingStep = intPreferencesKey("onboarding_step")
         val language = stringPreferencesKey("app_language")
-        val themeMode = stringPreferencesKey("theme_mode")
-        val homeStyle = stringPreferencesKey("home_style")
-        val dayFavorites = booleanPreferencesKey("day_favorites")
-        val liveWeather = booleanPreferencesKey("live_weather")
+        // "theme" rather than the old "theme_mode": Papel became the default in
+        // 1.3.1, and a key that was written as SYSTEM by every save before
+        // that would have kept every existing install dark.
+        val themeMode = stringPreferencesKey("theme")
         val clockStyle = stringPreferencesKey("clock_style")
         val wallpaperPath = stringPreferencesKey("wallpaper_path")
         val wallpaperInk = stringPreferencesKey("wallpaper_ink")
         val wallpaperDim = floatPreferencesKey("wallpaper_dim")
-        val animatedWallpaper = stringPreferencesKey("animated_wallpaper")
         /** Hidden home widgets, one [HomeWidget.id] per line. */
         val hiddenWidgets = stringPreferencesKey("hidden_widgets")
         /** The home screen's slots, one per line. See [HomeLayout]. */
         val homeLayout = stringPreferencesKey("home_layout")
-        val lockGestures = booleanPreferencesKey("lock_gestures")
         val haptics = booleanPreferencesKey("haptics")
         val favorites = stringPreferencesKey("favorites")
         val hidden = stringPreferencesKey("hidden_apps")
@@ -171,18 +163,13 @@ class SettingsRepository(
             val language = next.language
             if (language != null) p[Keys.language] = language.name else p.remove(Keys.language)
             p[Keys.themeMode] = next.themeMode.name
-            p[Keys.homeStyle] = next.homeStyle.name
-            p[Keys.dayFavorites] = next.dayFavorites
-            p[Keys.liveWeather] = next.liveWeather
             p[Keys.haptics] = next.hapticsEnabled
             p[Keys.clockStyle] = next.clockStyle.name
             p[Keys.wallpaperPath] = next.wallpaperPath
             p[Keys.wallpaperInk] = next.wallpaperInk.name
             p[Keys.wallpaperDim] = next.wallpaperDim.coerceIn(0f, 1f)
-            p[Keys.animatedWallpaper] = next.animatedWallpaper.name
             p[Keys.hiddenWidgets] = next.hiddenWidgets.joinToString("\n")
             p[Keys.homeLayout] = next.homeLayout
-            p[Keys.lockGestures] = next.lockGestures
         }
     }
 

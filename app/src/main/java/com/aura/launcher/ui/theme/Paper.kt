@@ -42,8 +42,14 @@ private val grainTile: ImageBitmap by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
  */
 fun Modifier.paperBackground(
     colors: AuraColors,
-    grainAlpha: Float = if (colors.isDark) 0.030f else 0.045f,
-    glow: Boolean = true,
+    // On Papel the page is matte and flat: a faint tooth, no light on it.
+    grainAlpha: Float = when {
+        // Papel's own grain is PaperTexture, over everything; this would only double it.
+        colors.eInk -> 0f
+        colors.isDark -> 0.030f
+        else -> 0.045f
+    },
+    glow: Boolean = !colors.eInk,
 ): Modifier = this
     .background(colors.paper)
     .drawWithCache {

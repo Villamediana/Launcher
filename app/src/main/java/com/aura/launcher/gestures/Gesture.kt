@@ -2,7 +2,6 @@ package com.aura.launcher.gestures
 
 import android.content.Context
 import android.util.Log
-import com.aura.launcher.control.GlobalAction
 import com.aura.launcher.data.writeTextAtomically
 import com.aura.launcher.data.readTextAtomically
 import kotlinx.coroutines.Dispatchers
@@ -14,142 +13,32 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.UUID
 
 /**
- * One step of what a gesture does.
+ * What a gesture does: open an app.
  *
- * A gesture holds a list of these rather than one, because the useful ones are
- * compound: the point of drawing a shape instead of tapping three times is that
- * three things happen. They run in the order they are listed and each waits for
- * the last — "take what is copied, then send it to him on WhatsApp" is two
- * steps that only make sense that way round.
- *
- * Almost nothing here is new capability. Every step is something the launcher
- * already does from a screen somewhere, and the one genuinely new idea is that
- * they can be strung together with a value passed between them — see [CARRIED].
- *
- * The interesting one is [AppShortcut]. Android lets a launcher read the
- * shortcuts every installed app publishes for itself — the list under a long
- * press on its icon — so the palette of steps is not a list somebody wrote here
- * but whatever is on the user's phone: "New chat" in WhatsApp, a pinned
- * conversation, "Scan" in the bank's app. Nobody has to have thought of them.
+ * A list in [Gesture.actions] and a sealed type because that is how gestures
+ * were saved when they could do more (shortcuts, the torch, back, recents…).
+ * Those are gone; [GestureStore.load] drops them from older files.
  */
 @Serializable
 sealed interface GestureAction {
 
-    /** A short line describing this step, for the list in Settings. */
+    /** A short line describing this step, for logs. */
     fun summary(): String
-
-    /**
-     * One of an app's own shortcuts, as the app publishes it.
-     *
-     * The label is stored alongside the id because the id is opaque and the
-     * app can withdraw it — a row reading "Shortcut 7f3a is gone" helps nobody.
-     */
-    @Serializable
-    data class AppShortcut(
-        val packageName: String,
-        val shortcutId: String,
-        val label: String,
-        val appLabel: String,
-    ) : GestureAction {
-        override fun summary() = "$appLabel: $label"
-    }
-
-    /**
-     * Hand text to another app, the way the share sheet does.
-     *
-     * The one step that turns "send this to him on WhatsApp" into something
-     * that does not need the screen driven. It opens the app's own composer
-     * with the text already in it; the send itself stays with the user, which
-     * is the right side of that line for something a shape can trigger by
-     * accident.
-     */
-    @Serializable
-    data class SendText(val packageName: String, val appLabel: String, val text: String) :
-        GestureAction {
-        override fun summary() = "Send to $appLabel: ${text.take(30)}"
-    }
-
-    @Serializable
-    data class OpenLink(val url: String) : GestureAction {
-        override fun summary() = "Open ${url.take(40)}"
-    }
-
-    /** Put something on the clipboard, or take what is on it. */
-    @Serializable
-    data class Clipboard(val read: Boolean, val text: String = "") : GestureAction {
-        override fun summary() = if (read) "Take what is copied" else "Copy: ${text.take(30)}"
-    }
-
-    /**
-     * Do nothing, for a moment.
-     *
-     * Not padding. A step that opens an app hands control to Android and comes
-     * back immediately — the app is not on screen yet, and whatever the next
-     * step does to it happens to the screen that is still leaving.
-     */
-    @Serializable
-    data class Wait(val millis: Long) : GestureAction {
-        override fun summary() = "Wait ${millis / 1000f}s"
-    }
 
     @Serializable
     data class OpenApp(val packageName: String, val label: String) : GestureAction {
         override fun summary() = "Open $label"
     }
-
-    /**
-     * Show every gesture that has been taught, and let one be tapped.
-     *
-     * The one gesture whose job is the others. A shape is remembered by the
-     * hand, not by the eye, and a hand forgets — which leaves a feature that
-     * works perfectly and is used for the two gestures somebody happens to
-     * recall. Being reachable *by* a gesture is the point: it costs nothing to
-     * find out what you have, from wherever you are, without opening settings.
-     */
-    @Serializable
-    data object ShowGestures : GestureAction {
-        override fun summary() = "Show my gestures"
-    }
-
-    @Serializable
-    data class Torch(val on: Boolean) : GestureAction {
-        override fun summary() = if (on) "Flashlight on" else "Flashlight off"
-    }
-
-    @Serializable
-    data class System(val action: GlobalAction) : GestureAction {
-        override fun summary() = action.description
-    }
-}
-
-/**
- * The token a step uses to pick up what the preceding steps produced.
- *
- * One value, not a graph of them. On a phone, a workflow builder with named
- * variables and wires between them is a desktop tool that has been shrunk until
- * it no longer works; one implicit stream of results covers the things anybody
- * actually strings together — look up a date, run a shortcut, then reason over
- * both — and it needs no wiring at all.
- *
- * Never typed by hand. The builder offers it as a chip and inserts it, which is
- * also why it can be an awkward literal: nobody has to remember the spelling.
- */
-const val CARRIED = "{it}"
-
-/** The step's text with [CARRIED] replaced by everything produced so far. */
-fun fillCarried(text: String, carried: String): String =
-    if (!text.contains(CARRIED)) text else text.replace(CARRIED, carried)
-
-/** Adds one step's non-empty result to the stream passed through the workflow. */
-fun appendCarried(carried: String, produced: String?): String {
-    val next = produced?.trim().orEmpty()
-    if (next.isEmpty()) return carried
-    if (carried.isBlank()) return next
-    return "$carried\n\n---\n\n$next"
 }
 
 /**
@@ -227,13 +116,34 @@ class GestureStore(private val context: Context) {
     suspend fun load() {
         val read = withContext(Dispatchers.IO) {
             runCatching {
-                if (!file.exists()) emptyList() else json.decodeFromString<List<Gesture>>(file.readTextAtomically())
+                if (!file.exists()) emptyList() else decode(file.readTextAtomically())
             }.getOrElse {
                 Log.w(TAG, "Could not read gestures; starting empty", it)
                 emptyList()
             }
         }
         lock.withLock { _gestures.value = read }
+    }
+
+    /**
+     * The file, keeping only what gestures can still do.
+     *
+     * Files from before carry steps that no longer exist (the torch, back,
+     * shortcuts…). Read strictly, one of those would throw away every gesture,
+     * so the steps are filtered first, and a gesture left with nothing to do
+     * is dropped rather than kept as a shape that never fires.
+     */
+    private fun decode(text: String): List<Gesture> {
+        val all = json.parseToJsonElement(text).jsonArray
+        val kept = all.mapNotNull { element ->
+            val gesture = element.jsonObject
+            val actions = gesture["actions"]?.jsonArray.orEmpty().filter { action ->
+                action.jsonObject["kind"]?.jsonPrimitive?.content?.endsWith(".OpenApp") == true
+            }
+            if (actions.isEmpty()) null
+            else JsonObject(gesture + ("actions" to JsonArray(actions)))
+        }
+        return json.decodeFromJsonElement<List<Gesture>>(JsonArray(kept))
     }
 
     /**

@@ -58,7 +58,7 @@ class WidgetVisibilityTest {
         val fresh = Settings()
         val basics = setOf(
             HomeWidget.CLOCK, HomeWidget.DATE, HomeWidget.CALENDAR,
-            HomeWidget.WEATHER, HomeWidget.BATTERY, HomeWidget.TODO,
+            HomeWidget.WEATHER, HomeWidget.BATTERY,
         )
         for (widget in HomeWidget.entries) {
             assertEquals(widget.id, widget in basics, fresh.shows(widget))
@@ -74,14 +74,14 @@ class WidgetVisibilityTest {
 
     @Test
     fun `hiding one widget survives a reload and leaves the rest alone`() = runBlocking {
-        repository.update { it.copy(hiddenWidgets = setOf(HomeWidget.TODO.id)) }
+        repository.update { it.copy(hiddenWidgets = setOf(HomeWidget.CALENDAR.id)) }
 
         val after = repository.settings.first()
-        assertFalse(after.showTodo)
-        assertTrue(after.showTimer)
+        assertFalse(after.shows(HomeWidget.CALENDAR))
+        assertTrue(after.shows(HomeWidget.MAP))
         assertTrue(after.showClock)
         assertTrue(after.showNotifications)
-        assertEquals(setOf(HomeWidget.TODO.id), after.hiddenWidgets)
+        assertEquals(setOf(HomeWidget.CALENDAR.id), after.hiddenWidgets)
     }
 
     @Test

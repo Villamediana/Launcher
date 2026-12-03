@@ -12,7 +12,6 @@ import android.content.pm.ResolveInfo
 import android.os.Process
 import android.os.UserHandle
 import android.util.Log
-import com.aura.launcher.control.SensitiveApps
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -263,11 +262,6 @@ class AppRepository(
         /** ActivityOptions as a bundle — the opening animation. See LaunchReveal. */
         options: android.os.Bundle? = null,
     ): Boolean {
-        // Before the app starts, not after. A bank checks for accessibility
-        // services as it comes up, so giving the permission back once it is
-        // already on screen is too late to stop the wall.
-        SensitiveApps.pauseIfSensitive(context, entry.packageName)
-
         val la = launcherApps
         if (la != null) {
             val ok = runCatching {
@@ -365,7 +359,6 @@ class AppRepository(
 
     fun launchShortcut(shortcut: AppShortcut, sourceBounds: android.graphics.Rect? = null): Boolean {
         val la = launcherApps ?: return false
-        SensitiveApps.pauseIfSensitive(context, shortcut.packageName)
         return runCatching {
             la.startShortcut(shortcut.packageName, shortcut.id, sourceBounds, null, shortcut.user)
             true

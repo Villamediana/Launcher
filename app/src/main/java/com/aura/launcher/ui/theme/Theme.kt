@@ -8,9 +8,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +24,7 @@ import androidx.compose.ui.unit.sp
  * configuration directly.
  */
 fun ThemeMode.isDark(context: android.content.Context): Boolean = when (this) {
-    ThemeMode.LIGHT -> false
+    ThemeMode.LIGHT, ThemeMode.PAPER -> false
     ThemeMode.DARK -> true
     ThemeMode.SYSTEM -> (context.resources.configuration.uiMode and
         android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
@@ -122,6 +120,7 @@ object AuraShape {
     val sheet = 32.dp
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AuraTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
@@ -129,10 +128,16 @@ fun AuraTheme(
 ) {
     val dark = when (mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
+        ThemeMode.LIGHT, ThemeMode.PAPER -> false
         ThemeMode.DARK -> true
     }
-    val colors = if (dark) DarkAura else LightAura
+    val paper = mode == ThemeMode.PAPER
+    val colors = when {
+        paper -> PaperAura
+        dark -> DarkAura
+        else -> LightAura
+    }
+    val typography = remember(paper) { if (paper) paperTypography(AuraTypography) else AuraTypography }
 
     // Material components (text fields, sliders, switches) still read the M3
     // scheme, so it is mapped onto the Aura palette rather than left default.
@@ -167,11 +172,22 @@ fun AuraTheme(
     }
 
     CompositionLocalProvider(LocalAuraColors provides colors) {
-        MaterialTheme(colorScheme = scheme, typography = AuraTypography) {
-            CompositionLocalProvider(
-                LocalTextStyle provides AuraTypography.bodyLarge.copy(color = colors.ink),
-                content = content,
-            )
+        MaterialTheme(colorScheme = scheme, typography = typography) {
+            if (paper) {
+                // Inside MaterialTheme, which provides the ripple these replace:
+                // a touch darkens what it is on, and nothing spreads.
+                CompositionLocalProvider(
+                    LocalTextStyle provides typography.bodyLarge.copy(color = colors.ink),
+                    androidx.compose.foundation.LocalIndication provides PaperPress,
+                    androidx.compose.material3.LocalRippleConfiguration provides null,
+                    content = content,
+                )
+            } else {
+                CompositionLocalProvider(
+                    LocalTextStyle provides typography.bodyLarge.copy(color = colors.ink),
+                    content = content,
+                )
+            }
         }
     }
 }

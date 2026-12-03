@@ -148,7 +148,8 @@ fun FavoritesList(
 
             Text(
                 text = entry.displayLabel,
-                style = FavoriteType,
+                // Papel: the same line in the book serif, at regular weight.
+                style = if (Aura.colors.eInk) FavoriteType.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Normal) else FavoriteType,
                 color = Aura.colors.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

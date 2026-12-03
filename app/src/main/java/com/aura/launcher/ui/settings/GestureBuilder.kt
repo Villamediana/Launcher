@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,8 +24,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,15 +48,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.aura.launcher.AuraApp
 import com.aura.launcher.R
-import com.aura.launcher.control.GlobalAction
-import com.aura.launcher.gestures.CARRIED
 import com.aura.launcher.gestures.Dot
 import com.aura.launcher.gestures.Gesture
 import com.aura.launcher.gestures.GestureAction
@@ -219,22 +211,9 @@ fun GestureBuilder(app: AuraApp, editing: Gesture?, onClose: () -> Unit) {
                     color = colors.inkMuted,
                 )
                 Spacer(Modifier.height(8.dp))
-                StepFlow(
-                    steps = actions,
-                    onUp = { index ->
-                        if (index > 0) {
-                            val moved = actions.removeAt(index)
-                            actions.add(index - 1, moved)
-                        }
-                    },
-                    onDown = { index ->
-                        if (index < actions.lastIndex) {
-                            val moved = actions.removeAt(index)
-                            actions.add(index + 1, moved)
-                        }
-                    },
-                    onRemove = { index -> actions.removeAt(index) },
-                    onAdd = { picking = true },
+                AppChoice(
+                    chosen = actions.firstOrNull(),
+                    onClick = { picking = true },
                 )
             }
 
@@ -294,9 +273,10 @@ fun GestureBuilder(app: AuraApp, editing: Gesture?, onClose: () -> Unit) {
     }
 
     if (picking) {
-        StepPicker(
+        AppPicker(
             app = app,
             onPick = { step ->
+                actions.clear()
                 actions += step
                 picking = false
             },
@@ -305,117 +285,68 @@ fun GestureBuilder(app: AuraApp, editing: Gesture?, onClose: () -> Unit) {
     }
 }
 
-/**
- * The steps, as a thing that visibly runs top to bottom.
- *
- * A numbered list would carry the same information and none of the meaning.
- * What is being built here is a sequence — each step handing to the next, one
- * of them possibly passing a value along — and the line down the left is the
- * cheapest way to say so on a screen this size. A canvas with boxes and wires
- * is the desktop answer to the same problem; on a phone it is a thing to pan
- * around rather than a thing to read.
- */
+/** The app the gesture opens, or an invitation to pick one. */
 @Composable
-private fun StepFlow(
-    steps: List<GestureAction>,
-    onUp: (Int) -> Unit,
-    onDown: (Int) -> Unit,
-    onRemove: (Int) -> Unit,
-    onAdd: () -> Unit,
-) {
+private fun AppChoice(chosen: GestureAction?, onClick: () -> Unit) {
     val colors = Aura.colors
-    Column(Modifier.fillMaxWidth()) {
-        steps.forEachIndexed { index, step ->
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                // The thread. Drawn as a column beside the cards rather than
-                // between them so it does not break where a card is tall.
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(26.dp).fillMaxHeight(),
-                ) {
-                    Box(
-                        Modifier
-                            .size(9.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(colors.accent)
-                    )
-                    Box(
-                        Modifier
-                            .width(2.dp)
-                            .weight(1f)
-                            .background(
-                                if (index == steps.lastIndex) Color.Transparent
-                                else colors.accent.copy(alpha = 0.35f)
-                            )
-                    )
-                }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.hairline.copy(alpha = 0.22f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        Text(
+            if (chosen == null) stringResource(R.string.step_picker_title)
+            else (chosen as GestureAction.OpenApp).label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (chosen == null) colors.accent else colors.ink,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = if (chosen == null) Icons.Rounded.Add else Icons.Rounded.Refresh,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
 
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.hairline.copy(alpha = 0.22f))
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                ) {
-                    Text(
-                        stepText(step, LocalContext.current.resources),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.ink,
-                    )
-                    if (step.usesCarried()) {
-                        Text(
-                            stringResource(R.string.step_uses_carried),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.accent,
-                        )
-                    }
-                    if (step.producesCarried()) {
-                        Text(
-                            stringResource(R.string.step_produces_carried),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkFaint,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        IconAction(
-                            icon = Icons.Rounded.KeyboardArrowUp,
-                            description = stringResource(R.string.app_action_move_up),
-                            enabled = index > 0,
-                        ) { onUp(index) }
-                        IconAction(
-                            icon = Icons.Rounded.KeyboardArrowDown,
-                            description = stringResource(R.string.app_action_move_down),
-                            enabled = index < steps.lastIndex,
-                        ) { onDown(index) }
-                        IconAction(
-                            icon = Icons.Rounded.DeleteOutline,
-                            description = stringResource(R.string.gesture_builder_remove),
-                            tint = colors.danger,
-                        ) {
-                            onRemove(index)
-                        }
-                    }
-                }
+/** Every app on the phone, by name; a tap picks it. */
+@Composable
+private fun AppPicker(app: AuraApp, onPick: (GestureAction) -> Unit, onDismiss: () -> Unit) {
+    val colors = Aura.colors
+    val apps by app.appRepository.apps.collectAsState()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(colors.surface)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 22.dp),
+        ) {
+            Text(
+                stringResource(R.string.step_picker_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.ink,
+            )
+            Spacer(Modifier.height(12.dp))
+            apps.sortedBy { it.label.lowercase() }.forEach { entry ->
+                Text(
+                    entry.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.ink,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onPick(GestureAction.OpenApp(entry.packageName, entry.label)) }
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                )
             }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .width(26.dp)
-                    .padding(start = 8.dp)
-                    .size(9.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.accent.copy(alpha = 0.4f))
-            )
-            IconAction(
-                icon = Icons.Rounded.Add,
-                description = stringResource(R.string.step_add),
-                tint = colors.accent,
-                onClick = onAdd,
-            )
         }
     }
 }
@@ -460,42 +391,9 @@ private fun IconAction(
     }
 }
 
-/**
- * What a step says on its card, in the reader's language and in full.
- *
- * [GestureAction.summary] is not that. It is a compact, English, forty
- * character line meant for a log and for the one-line description under a
- * gesture's name — and used here it turned a sentence the user had just typed
- * into "Ask: Chame um uber da minha localização até a", cut mid word, prefixed
- * in a language the rest of the screen is not in.
- *
- * The card is where the step is being edited. Whatever was written belongs on
- * it, all of it, exactly as written.
- */
+/** What a step says, in the reader's language. */
 internal fun stepText(step: GestureAction, res: android.content.res.Resources): String = when (step) {
     is GestureAction.OpenApp -> res.getString(R.string.step_open_named, step.label)
-    is GestureAction.AppShortcut -> "${step.appLabel}: ${step.label}"
-    is GestureAction.Torch ->
-        res.getString(if (step.on) R.string.gesture_torch_on else R.string.gesture_torch_off)
-    is GestureAction.System -> systemLabel(step.action, res)
-    GestureAction.ShowGestures -> res.getString(R.string.gesture_show_gestures)
-    // Everything else is a kind the picker no longer offers — kept because
-    // gestures saved before it still use them, and its own line is fine.
-    else -> step.summary()
-}
-
-/** Whether this step reads what the one before it produced. */
-private fun GestureAction.usesCarried(): Boolean = when (this) {
-    is GestureAction.SendText -> text.contains(CARRIED)
-    is GestureAction.OpenLink -> url.contains(CARRIED)
-    is GestureAction.Clipboard -> !read && text.contains(CARRIED)
-    else -> false
-}
-
-/** Whether this step hands something to the one after it. */
-private fun GestureAction.producesCarried(): Boolean = when (this) {
-    is GestureAction.Clipboard -> read
-    else -> false
 }
 
 /**

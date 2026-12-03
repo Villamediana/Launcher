@@ -64,6 +64,7 @@ import com.aura.launcher.ui.theme.Aura
 import com.aura.launcher.ui.theme.AuraColors
 import com.aura.launcher.ui.theme.DarkAura
 import com.aura.launcher.ui.theme.LightAura
+import com.aura.launcher.ui.theme.PaperAura
 import com.aura.launcher.ui.theme.ThemeMode
 import com.aura.launcher.ui.theme.WallpaperStore
 import com.aura.launcher.ui.theme.rememberWallpaperBitmap
@@ -137,7 +138,7 @@ private fun ThemePicker(
             )
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (mode in listOf(ThemeMode.LIGHT, ThemeMode.SYSTEM, ThemeMode.DARK)) {
+                for (mode in listOf(ThemeMode.LIGHT, ThemeMode.SYSTEM, ThemeMode.DARK, ThemeMode.PAPER)) {
                     ThemeTile(
                         mode = mode,
                         active = mode == selected,
@@ -146,7 +147,49 @@ private fun ThemePicker(
                     )
                 }
             }
+            if (selected == ThemeMode.PAPER) PaperPhoneHint()
         }
+    }
+}
+
+/**
+ * The rest of the phone, on Papel.
+ *
+ * A launcher can only paint itself: the apps it opens draw their own colours,
+ * and Android lets nothing else change that. What Android does have is a
+ * grayscale switch of its own, in Accessibility, which turns the whole screen
+ * to greys — so the honest thing is to say so and open the page it is on.
+ */
+@Composable
+private fun PaperPhoneHint() {
+    val colors = Aura.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Spacer(Modifier.height(16.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(R.string.settings_theme_paper_phone),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.inkMuted,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = stringResource(R.string.settings_theme_paper_open),
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.ink,
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
+                .clickable {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -190,6 +233,7 @@ private fun ThemeTile(
                     ThemeMode.LIGHT -> drawMiniHome(LightAura, bodyX = 0.5f, spin = 32f, pulse = 0.6f)
                     ThemeMode.DARK -> drawMiniHome(DarkAura, bodyX = 0.5f, spin = 32f, pulse = 0.6f)
                     ThemeMode.SYSTEM -> drawSplitHome(spin = 32f, pulse = 0.6f)
+                    ThemeMode.PAPER -> drawMiniHome(PaperAura, bodyX = 0.5f, spin = 32f, pulse = 0.6f)
                 }
             }
             // The ring is painted over the miniature rather than around it, so
@@ -223,6 +267,7 @@ private fun ThemeTile(
                         ThemeMode.LIGHT -> R.string.settings_theme_light
                         ThemeMode.DARK -> R.string.settings_theme_dark
                         ThemeMode.SYSTEM -> R.string.settings_theme_system
+                        ThemeMode.PAPER -> R.string.settings_theme_paper
                     }
                 ),
                 style = MaterialTheme.typography.bodySmall,
@@ -463,20 +508,11 @@ private fun WallpaperCard(
                         .clip(RoundedCornerShape(18.dp))
                         .background(colors.paper)
                         .then(
-                            if (image != null) Modifier.wallpaperBackground(image, dim)
+                            if (image != null) Modifier.wallpaperBackground(image, dim, gray = colors.eInk)
                             else Modifier
                         )
                         .border(1.dp, colors.hairline, RoundedCornerShape(18.dp)),
                 ) {
-                    // The full procedural renderer remains on the home screen.
-                    // Settings uses a still, lightweight representation so
-                    // entering Appearance cannot start several GPU-heavy scenes
-                    // at once on top of the already-running home wallpaper.
-                    if (!hasWallpaper) {
-                        BackdropPreview(
-                            kind = settings.animatedWallpaper,
-                        )
-                    }
                     Column(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
@@ -499,35 +535,29 @@ private fun WallpaperCard(
 
                 Spacer(Modifier.height(14.dp))
 
-                // The four backdrops, side by side. Choosing a drawn one throws
-                // the photograph away rather than shadowing it: two backdrops
-                // cannot both be behind the clock, and a setting that is kept
-                // but ignored is the thing this card was merged to get rid of.
+                // Paper or a photograph. Choosing paper throws the photograph
+                // away rather than shadowing it: a setting that is kept but
+                // ignored is the thing this card was merged to get rid of.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (kind in com.aura.launcher.data.AnimatedWallpaper.entries) {
-                        BackdropTile(
-                            active = !hasWallpaper && kind == settings.animatedWallpaper,
-                            label = stringResource(labelFor(kind)),
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                if (hasWallpaper) WallpaperStore.clear(context)
-                                update {
-                                    it.copy(
-                                        wallpaperPath = "",
-                                        wallpaperInk = WallpaperInk.FOLLOW,
-                                        // The veil belonged to the photograph;
-                                        // a drawn backdrop was designed at the
-                                        // brightness it is drawn at.
-                                        wallpaperDim = 0f,
-                                        animatedWallpaper = kind,
-                                    )
-                                }
-                            },
-                        ) {
-                            BackdropPreview(kind = kind)
-                        }
+                    BackdropTile(
+                        active = !hasWallpaper,
+                        label = stringResource(R.string.settings_live_wallpaper_none),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (hasWallpaper) WallpaperStore.clear(context)
+                            update {
+                                it.copy(
+                                    wallpaperPath = "",
+                                    wallpaperInk = WallpaperInk.FOLLOW,
+                                    // The veil belonged to the photograph.
+                                    wallpaperDim = 0f,
+                                )
+                            }
+                        },
+                    ) {
+                        Box(Modifier.fillMaxSize().background(colors.paper))
                     }
-                    // The fourth tile is the gallery. Tapping it opens the
+                    // The second tile is the gallery. Tapping it opens the
                     // picker whether or not a picture is already set, so
                     // "change it" and "choose one" are the same tap.
                     BackdropTile(
@@ -545,7 +575,7 @@ private fun WallpaperCard(
                                 .fillMaxSize()
                                 .background(colors.paperDeep)
                                 .then(
-                                    if (image != null) Modifier.wallpaperBackground(image, dim)
+                                    if (image != null) Modifier.wallpaperBackground(image, dim, gray = colors.eInk)
                                     else Modifier
                                 ),
                             contentAlignment = Alignment.Center,
@@ -560,6 +590,8 @@ private fun WallpaperCard(
                             }
                         }
                     }
+                    // Two tiles at the size they always had, not stretched.
+                    Spacer(Modifier.weight(2f))
                 }
             }
 
@@ -643,9 +675,6 @@ private fun WallpaperCard(
 /**
  * One backdrop to choose from, painted as itself.
  *
- * The drawn ones use a lightweight still preview of the same palette and
- * composition. The full procedural scene remains on the home surface; running
- * several copies here was unnecessary work in a settings page.
  */
 @Composable
 private fun BackdropTile(
@@ -695,63 +724,8 @@ private fun BackdropTile(
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
             color = lerp(colors.inkMuted, colors.accent, on),
             textAlign = TextAlign.Center,
-            // Two, because a tile is a quarter of the card wide and
-            // "Constelação" does not fit on one line of it.
             maxLines = 2,
         )
-    }
-}
-
-/** Stable, cheap previews for a page that draws several options at once. */
-@Composable
-private fun BackdropPreview(
-    kind: com.aura.launcher.data.AnimatedWallpaper,
-    modifier: Modifier = Modifier,
-) {
-    val paper = Aura.colors.paper
-    Canvas(modifier.fillMaxSize()) {
-        when (kind) {
-            com.aura.launcher.data.AnimatedWallpaper.NONE -> drawRect(paper)
-            com.aura.launcher.data.AnimatedWallpaper.NIGHT_SKY -> {
-                drawRect(
-                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(Color(0xFF071020), Color(0xFF27375C)),
-                    ),
-                )
-                val moon = Offset(size.width * 0.70f, size.height * 0.27f)
-                drawCircle(Color(0xFFFFF3DC), size.minDimension * 0.12f, moon)
-                drawCircle(
-                    Color(0xFF101B35),
-                    size.minDimension * 0.115f,
-                    moon + Offset(size.minDimension * 0.065f, -size.minDimension * 0.035f),
-                )
-                drawRect(
-                    color = Color(0xFF0B1428),
-                    topLeft = Offset(0f, size.height * 0.70f),
-                    size = Size(size.width, size.height * 0.30f),
-                )
-            }
-            com.aura.launcher.data.AnimatedWallpaper.CONSTELLATION -> {
-                drawRect(
-                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(Color(0xFF090D25), Color(0xFF242B5B)),
-                    ),
-                )
-                val points = listOf(
-                    Offset(size.width * 0.18f, size.height * 0.67f),
-                    Offset(size.width * 0.35f, size.height * 0.38f),
-                    Offset(size.width * 0.55f, size.height * 0.53f),
-                    Offset(size.width * 0.76f, size.height * 0.25f),
-                    Offset(size.width * 0.86f, size.height * 0.57f),
-                )
-                points.zipWithNext().forEach { (from, to) ->
-                    drawLine(Color(0xFF9DB4F0), from, to, size.minDimension * 0.012f)
-                }
-                points.forEach { point ->
-                    drawCircle(Color(0xFFF4F7FF), size.minDimension * 0.025f, point)
-                }
-            }
-        }
     }
 }
 
@@ -831,11 +805,4 @@ private fun InkChip(
             color = lerp(colors.inkMuted, colors.accent, on),
         )
     }
-}
-
-
-private fun labelFor(kind: com.aura.launcher.data.AnimatedWallpaper): Int = when (kind) {
-    com.aura.launcher.data.AnimatedWallpaper.NONE -> R.string.settings_live_wallpaper_none
-    com.aura.launcher.data.AnimatedWallpaper.NIGHT_SKY -> R.string.settings_live_wallpaper_night
-    com.aura.launcher.data.AnimatedWallpaper.CONSTELLATION -> R.string.settings_live_wallpaper_constellation
 }

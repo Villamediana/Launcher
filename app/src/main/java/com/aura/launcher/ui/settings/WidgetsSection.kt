@@ -18,11 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Map
-import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Today
@@ -44,7 +41,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aura.launcher.AuraApp
 import com.aura.launcher.R
@@ -53,7 +49,6 @@ import com.aura.launcher.data.subtitleRes
 import com.aura.launcher.data.titleRes
 import com.aura.launcher.data.Settings
 import com.aura.launcher.ui.home.ClockStyleSheet
-import com.aura.launcher.ui.home.TodoSheet
 import com.aura.launcher.ui.theme.Aura
 import kotlinx.coroutines.launch
 
@@ -132,7 +127,6 @@ internal fun WidgetsSettings(
             },
             onDismiss = { sheetFor = null },
         )
-        HomeWidget.TODO -> TodoSheet(app = app, onDismiss = { sheetFor = null })
         else -> Unit
     }
 }
@@ -142,8 +136,7 @@ private fun configureAction(
     widget: HomeWidget,
     openSheet: (HomeWidget) -> Unit,
 ): (() -> Unit)? = when (widget) {
-    HomeWidget.CLOCK, HomeWidget.TODO ->
-        ({ openSheet(widget) })
+    HomeWidget.CLOCK -> ({ openSheet(widget) })
     else -> null
 }
 
@@ -152,14 +145,10 @@ private fun iconFor(widget: HomeWidget): ImageVector = when (widget) {
     HomeWidget.DATE -> Icons.Rounded.Today
     HomeWidget.BATTERY -> Icons.Rounded.BatteryFull
     HomeWidget.WEATHER -> Icons.Rounded.Cloud
-    HomeWidget.TIMER -> Icons.Rounded.Schedule
-    HomeWidget.TODO -> Icons.Rounded.Checklist
     HomeWidget.NOW_PLAYING -> Icons.Rounded.MusicNote
     HomeWidget.CALENDAR -> Icons.Rounded.CalendarMonth
     HomeWidget.NOTIFICATIONS -> Icons.Rounded.Notifications
     HomeWidget.MAP -> Icons.Rounded.Map
-    HomeWidget.NOW -> Icons.Rounded.Bolt
-    HomeWidget.SKY -> Icons.Rounded.WbTwilight
 }
 
 /**

@@ -277,6 +277,7 @@ private fun Artwork(art: android.graphics.Bitmap?, isVideo: Boolean) {
                 bitmap = art.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                colorFilter = if (colors.eInk) com.aura.launcher.ui.theme.PaperGrayscale else null,
                 modifier = Modifier.size(width = width, height = height),
             )
         } else {

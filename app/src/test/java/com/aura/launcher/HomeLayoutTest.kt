@@ -28,12 +28,12 @@ class HomeLayoutTest {
 
     @Test
     fun `a stored order is honoured`() {
-        val order = HomeLayout.resolve("timer\nclock\nnotifications", all)
+        val order = HomeLayout.resolve("map\nclock\nnotifications", all)
 
         // What the file said keeps its relative order; what it did not
         // mention is slotted in at its natural position, which is how a widget
         // added by an update arrives somewhere sensible instead of at the end.
-        assertTrue(order.indexOf(HomeWidget.TIMER) < order.indexOf(HomeWidget.CLOCK))
+        assertTrue(order.indexOf(HomeWidget.MAP) < order.indexOf(HomeWidget.CLOCK))
         assertTrue(order.indexOf(HomeWidget.CLOCK) < order.indexOf(HomeWidget.NOTIFICATIONS))
         assertEquals(order.distinct(), order)
         assertTrue(order.containsAll(HomeLayout.MOVABLE))
@@ -41,52 +41,53 @@ class HomeLayoutTest {
 
     @Test
     fun `a stack written by the old version comes apart in place`() {
-        val order = HomeLayout.resolve("timer\nclock,meds\nnotifications", all)
+        val order = HomeLayout.resolve("map\nclock,now_playing\nnotifications", all)
 
         // The two that shared a slot become two positions, in the order they
         // were stacked — nothing is lost and nothing is hidden.
-        assertEquals(HomeWidget.TIMER, order[0])
-        assertTrue(order.indexOf(HomeWidget.CLOCK) < order.indexOf(HomeWidget.TODO))
+        assertEquals(HomeWidget.MAP, order[0])
+        assertTrue(order.indexOf(HomeWidget.CLOCK) < order.indexOf(HomeWidget.NOW_PLAYING))
         assertEquals(order.distinct(), order)
     }
 
     @Test
     fun `an id from another version is dropped, not fatal`() {
-        val order = HomeLayout.resolve("clock\nfridge\nnonsense\nmeds", all)
+        // "timer", "todo", "now" and "sky" were widgets once; they are gone now.
+        val order = HomeLayout.resolve("clock\nfridge\ntimer\ntodo\nnow\nsky", all)
 
         assertEquals(HomeWidget.CLOCK, order[0])
-        assertTrue(order.indexOf(HomeWidget.CLOCK) < order.indexOf(HomeWidget.TODO))
+        assertTrue(order.indexOf(HomeWidget.CLOCK) < order.indexOf(HomeWidget.CALENDAR))
         assertEquals(order.distinct(), order)
-        assertTrue(order.containsAll(HomeLayout.MOVABLE))
+        assertEquals(HomeLayout.MOVABLE.toSet(), order.toSet())
     }
 
     @Test
     fun `a hidden widget is left out without disturbing the rest`() {
-        val order = HomeLayout.resolve("clock\ntimer\nmeds") { it != HomeWidget.TIMER }
+        val order = HomeLayout.resolve("clock\nmap\nmeds") { it != HomeWidget.MAP }
 
-        assertTrue(order.none { it == HomeWidget.TIMER })
+        assertTrue(order.none { it == HomeWidget.MAP })
         assertEquals(HomeWidget.CLOCK, order[0])
-        assertTrue(order.indexOf(HomeWidget.CLOCK) < order.indexOf(HomeWidget.TODO))
+        assertTrue(order.indexOf(HomeWidget.CLOCK) < order.indexOf(HomeWidget.CALENDAR))
     }
 
     @Test
     fun `moving a widget puts it where it was dropped`() {
-        val order = listOf(HomeWidget.CLOCK, HomeWidget.TIMER, HomeWidget.TODO)
+        val order = listOf(HomeWidget.CLOCK, HomeWidget.MAP, HomeWidget.CALENDAR)
 
         assertEquals(
-            listOf(HomeWidget.TIMER, HomeWidget.CLOCK, HomeWidget.TODO),
-            HomeLayout.move(order, HomeWidget.TIMER, to = 0),
+            listOf(HomeWidget.MAP, HomeWidget.CLOCK, HomeWidget.CALENDAR),
+            HomeLayout.move(order, HomeWidget.MAP, to = 0),
         )
         assertEquals(
-            listOf(HomeWidget.TIMER, HomeWidget.TODO, HomeWidget.CLOCK),
+            listOf(HomeWidget.MAP, HomeWidget.CALENDAR, HomeWidget.CLOCK),
             HomeLayout.move(order, HomeWidget.CLOCK, to = 2),
         )
     }
 
     @Test
     fun `dropping a widget where it already was changes nothing`() {
-        val order = listOf(HomeWidget.CLOCK, HomeWidget.TIMER)
-        assertEquals(order, HomeLayout.move(order, HomeWidget.TIMER, to = 1))
+        val order = listOf(HomeWidget.CLOCK, HomeWidget.MAP)
+        assertEquals(order, HomeLayout.move(order, HomeWidget.MAP, to = 1))
         assertEquals(order, HomeLayout.move(order, HomeWidget.NOW_PLAYING, to = 0))
     }
 
@@ -95,14 +96,10 @@ class HomeLayoutTest {
         // Every movable widget, in an order nothing would have chosen: what
         // comes back must be exactly this, or the file is not the layout.
         val order = listOf(
-            HomeWidget.TIMER,
+            HomeWidget.MAP,
             HomeWidget.CLOCK,
             HomeWidget.NOTIFICATIONS,
-            HomeWidget.TODO,
             HomeWidget.NOW_PLAYING,
-            HomeWidget.MAP,
-            HomeWidget.SKY,
-            HomeWidget.NOW,
             HomeWidget.CALENDAR,
         )
         assertEquals(HomeLayout.MOVABLE.size, order.size)

@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.aura.launcher.ui.theme.Aura
 import kotlin.math.cos
 import kotlin.math.sin
@@ -35,15 +34,23 @@ fun SkyIcon(code: Int, size: Dp, modifier: Modifier = Modifier) {
     val colors = Aura.colors
     // Warm, but not the accent: the accent means "you can touch this" all over
     // the rest of the launcher, and a sun is not a control.
-    val sun = Color(0xFFE0A33C)
+    val sun = if (colors.eInk) colors.ink else Color(0xFFE0A33C)
     // Pitched off the ink rather than fixed mid-greys. These glyphs mostly sit
     // on the wallpaper, next to a temperature printed in whatever ink the user
     // chose, and a mid-grey cloud stayed mid-grey whichever way that choice
     // went — the one part of the line that visibly ignored the setting. Two
     // tones still, and still not the accent; just carried far enough in each
     // direction to be the same weight as the text beside them.
-    val cloud = if (colors.isDark) Color(0xFFDBD5C9) else Color(0xFF5F594E)
-    val rain = if (colors.isDark) Color(0xFFA8C2DC) else Color(0xFF4D6883)
+    val cloud = when {
+        colors.eInk -> colors.inkMuted
+        colors.isDark -> Color(0xFFDBD5C9)
+        else -> Color(0xFF5F594E)
+    }
+    val rain = when {
+        colors.eInk -> colors.ink
+        colors.isDark -> Color(0xFFA8C2DC)
+        else -> Color(0xFF4D6883)
+    }
 
     Canvas(modifier.size(size)) {
         when (code) {

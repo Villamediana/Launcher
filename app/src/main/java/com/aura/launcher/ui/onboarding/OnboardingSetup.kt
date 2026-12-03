@@ -5,8 +5,6 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,21 +13,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.aura.launcher.AuraApp
@@ -123,10 +110,9 @@ fun PermissionsStep(app: AuraApp) {
         }
 
         Spacer(Modifier.height(18.dp))
-        // The two that are a page of their own in Android's settings. Each is
-        // one tap there and back; nothing else is asked for here. The rest
-        // (overlay for lock-screen gestures, for instance) is in Settings ›
-        // Permissions for whoever wants it.
+        // The one that is a page of its own in Android's settings: one tap
+        // there and back. Everything else is in Settings › System for whoever
+        // wants it.
         val notifAccess = remember(tick) { com.aura.launcher.notifications.NotificationHub.hasAccess(context) }
         StepLine(
             number = 1,
@@ -155,23 +141,6 @@ fun PermissionsStep(app: AuraApp) {
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
-        val canInstall = remember(tick) { context.packageManager.canRequestPackageInstalls() }
-        StepLine(
-            number = 2,
-            title = stringResource(R.string.ob_perms_updates),
-            action = stringResource(R.string.ob_perms_allow),
-            done = canInstall,
-        ) {
-            runCatching {
-                context.startActivity(
-                    android.content.Intent(
-                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        android.net.Uri.parse("package:${context.packageName}"),
-                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }
-        }
         Spacer(Modifier.height(14.dp))
         Hint(stringResource(R.string.ob_perms_note))
     }
@@ -179,9 +148,6 @@ fun PermissionsStep(app: AuraApp) {
 
 /** The permissions that have a system dialog, in the order they make sense in. */
 private fun runtimePermissions(): List<String> = buildList {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        add(Manifest.permission.POST_NOTIFICATIONS)
-    }
     add(Manifest.permission.ACCESS_COARSE_LOCATION)
     add(Manifest.permission.READ_CALENDAR)
 }

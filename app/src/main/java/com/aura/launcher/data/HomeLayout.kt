@@ -27,14 +27,10 @@ object HomeLayout {
      */
     val MOVABLE: List<HomeWidget> = listOf(
         HomeWidget.CLOCK,
-        HomeWidget.NOW,
-        HomeWidget.TIMER,
-        HomeWidget.TODO,
         HomeWidget.NOW_PLAYING,
         HomeWidget.CALENDAR,
         HomeWidget.NOTIFICATIONS,
         HomeWidget.MAP,
-        HomeWidget.SKY,
     )
 
     /**

@@ -9,7 +9,6 @@ import com.aura.launcher.data.CrashLog
 import com.aura.launcher.data.Settings
 import com.aura.launcher.data.SettingsRepository
 import com.aura.launcher.data.WeatherRepository
-import com.aura.launcher.updater.AppUpdater
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,16 +42,11 @@ class AuraApp : Application() {
     lateinit var calendar: CalendarRepository private set
     lateinit var weather: WeatherRepository private set
     lateinit var gestures: com.aura.launcher.gestures.GestureStore private set
-    lateinit var todos: com.aura.launcher.todo.TodoStore private set
-    lateinit var timers: com.aura.launcher.timer.TimerStore private set
-    lateinit var updater: AppUpdater private set
     lateinit var geo: com.aura.launcher.web.Geo private set
     /** What a gesture feels like under the finger. */
     lateinit var haptics: com.aura.launcher.ui.Haptics private set
 
     /** The drawing boards, and the model that watches them. Only touched once a board opens. */
-    val boards by lazy { com.aura.launcher.sketch.BoardStore(this) }
-    val sketchModel by lazy { com.aura.launcher.sketch.SketchModel(this) }
 
     /** Latest settings, readable synchronously from non-suspending call sites. */
     val currentSettings = MutableStateFlow(Settings())
@@ -99,9 +93,6 @@ class AuraApp : Application() {
         calendar = CalendarRepository(this)
         weather = WeatherRepository(this)
         gestures = com.aura.launcher.gestures.GestureStore(this)
-        todos = com.aura.launcher.todo.TodoStore(this)
-        timers = com.aura.launcher.timer.TimerStore(this)
-        updater = AppUpdater(this)
         geo = com.aura.launcher.web.Geo()
         haptics = com.aura.launcher.ui.Haptics(this) { currentSettings.value.hapticsEnabled }
 
@@ -120,27 +111,6 @@ class AuraApp : Application() {
             }
         }
         scope.launch { gestures.load() }
-        // And the timer, which may have been running when the launcher was last killed.
-        scope.launch {
-            timers.load()
-            com.aura.launcher.timer.TimerAlarm.sync(this@AuraApp, timers.state.value)
-        }
-
-        // To-dos, plus the reminders that go with them. Re-armed on every start:
-        // a reboot or an update drops them.
-        scope.launch {
-            todos.load()
-            // Keyed on the settings as well as the data: turning the widget off
-            // is exactly the moment its alarms have to be taken out of the
-            // system's alarm clock.
-            combine(todos.data, currentSettings) { data, _ -> data }
-                .collect { data ->
-                    withContext(Dispatchers.Default) {
-                        com.aura.launcher.todo.TodoAlarms.sync(this@AuraApp, data)
-                    }
-                }
-        }
-
         scope.launch {
             combine(appRepository.apps, settingsRepository.usage) { apps, usage ->
                 // Normalising names and building trigram sets is CPU work; off

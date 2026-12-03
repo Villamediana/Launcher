@@ -42,7 +42,7 @@ class GestureLearningTest {
         id = name,
         name = name,
         templates = drawings.map { GestureShape.normalise(it).saved() },
-        actions = listOf(GestureAction.ShowGestures),
+        actions = listOf(GestureAction.OpenApp("com.example.notes", "Notes")),
         taught = drawings.size,
     )
 
@@ -194,7 +194,7 @@ class GestureLearningTest {
             templates = (0 until GestureLearning.MAX_TEMPLATES).map {
                 shape(leaningUp(it * 18f)).saved()
             },
-            actions = listOf(GestureAction.ShowGestures),
+            actions = listOf(GestureAction.OpenApp("com.example.notes", "Notes")),
             taught = 0,
         )
         assertNull(

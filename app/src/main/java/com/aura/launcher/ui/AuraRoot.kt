@@ -77,9 +77,6 @@ fun AuraRoot(
             onDispose { rootLifecycle.lifecycle.removeObserver(observer) }
         }
 
-        val paletteAnchor by com.aura.launcher.gestures.GestureHelp.showing.collectAsState()
-        val paletteOpen = paletteAnchor != null
-
         // A launcher home is already the bottom of Android's navigation stack.
         // Letting Back fall through here makes the system finish this Activity
         // and immediately launch HOME again, which looks like a full refresh
@@ -87,8 +84,6 @@ fun AuraRoot(
         // overlay, then consume it as a no-op on the bare home screen.
         BackHandler(enabled = true) {
             when {
-                // First, because it is the thing most recently put in front.
-                paletteOpen -> com.aura.launcher.gestures.GestureHelp.hide()
                 settingsPanel.isOpen -> settingsPanel.close()
                 drawer.isOpen -> drawer.close()
                 // Home is the end of the road; there is nowhere further back
@@ -98,7 +93,6 @@ fun AuraRoot(
         }
 
         val wallpaper = rememberWallpaperBitmap(settings.wallpaperPath)
-        val liveWallpaper = settings.animatedWallpaper
 
         // Keep the pre-DataStore mirror in step with the setting, so the next
         // cold start paints its window background at this brightness.
@@ -114,33 +108,12 @@ fun AuraRoot(
                     settingsPanel.heightPx = it.height
                 }
                 .let { m ->
-                    // A photograph the user picked always wins. Below it, the
-                    // ordering is deliberate: a chosen animated backdrop takes
-                    // the frame, and only if neither is set does the paper look
-                    // draw. This is why the "no picture" case is never a flat
-                    // swatch — the animated NONE is exactly the paper look and
-                    // the box below still draws when nothing else does.
-                    when {
-                        wallpaper != null -> m.wallpaperBackground(wallpaper, settings.wallpaperDim)
-                        liveWallpaper != com.aura.launcher.data.AnimatedWallpaper.NONE -> m
-                        else -> m.paperBackground(colors)
-                    }
+                    // A photograph the user picked always wins; otherwise the
+                    // paper look.
+                    if (wallpaper != null) m.wallpaperBackground(wallpaper, settings.wallpaperDim, gray = colors.eInk)
+                    else m.paperBackground(colors)
                 }
         ) {
-            // The animated backdrop, when picked, is a composable child rather
-            // than a Modifier: it needs a Canvas that recomposes with the
-            // shared infinite transition every frame, and a Modifier.drawWithCache
-            // would freeze it as soon as the values it captured settled.
-            if (wallpaper == null && liveWallpaper != com.aura.launcher.data.AnimatedWallpaper.NONE) {
-                com.aura.launcher.ui.theme.AnimatedWallpaperBox(kind = liveWallpaper)
-            }
-            // The weather, live, over the wallpaper and under the home. Still
-            // while a panel covers it: nobody is looking at the sky then.
-            com.aura.launcher.ui.home.WeatherSky(
-                app = app,
-                enabled = settings.liveWeather,
-                active = !drawer.isOpen && !settingsPanel.isOpen,
-            )
             if (!settings.onboarded) {
                 OnboardingScreen(
                     app = app,
@@ -149,6 +122,8 @@ fun AuraRoot(
                         scope.launch { app.settingsRepository.update { it.copy(onboarded = true) } }
                     },
                 )
+                // The same sheet of paper as the rest of the launcher.
+                com.aura.launcher.ui.theme.PaperTexture()
                 return@Box
             }
 
@@ -300,22 +275,6 @@ fun AuraRoot(
                 }
             }
 
-            // Over the launcher. Opened by a shape, from
-            // wherever the hand was, so it belongs at the top rather than
-            // inside whichever screen happened to be in front.
-            com.aura.launcher.ui.home.GesturePalette(app)
-
-            // The drawing board, above everything: it opens from wherever the
-            // hand held still, and from settings. Its own Back comes first.
-            val sketch by com.aura.launcher.sketch.SketchHost.open.collectAsState()
-            sketch?.let { opening ->
-                androidx.compose.runtime.key(opening) {
-                    com.aura.launcher.ui.sketch.SketchScreen(app, opening) {
-                        com.aura.launcher.sketch.SketchHost.close()
-                    }
-                }
-            }
-
             // A thin band at the bottom that intercepts a short upward swipe
             // when a sheet is open. Composed only while there is a sheet to
             // close, so on the plain home screen the band does not exist and
@@ -356,6 +315,10 @@ fun AuraRoot(
                         )
                 )
             }
+
+            // Papel: the sheet of paper, over everything, so every surface is
+            // the same page with the ink sitting in its grain.
+            com.aura.launcher.ui.theme.PaperTexture()
         }
     }
 }
