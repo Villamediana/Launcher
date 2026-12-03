@@ -248,12 +248,24 @@ class ScreenService : AccessibilityService() {
 
     private fun tapAt(x: Int, y: Int, durationMs: Long): Boolean {
         val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, durationMs)).build(), null, null)
+        return gesture(GestureDescription.StrokeDescription(path, 0, durationMs))
     }
 
     private fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
         val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
-        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 320)).build(), null, null)
+        return gesture(GestureDescription.StrokeDescription(path, 0, 320))
+    }
+
+    /** A drawn gesture, with the pill out of its way until it ends. */
+    private fun gesture(stroke: GestureDescription.StrokeDescription): Boolean {
+        overlay?.letTouchesThrough(true)
+        val done = object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) { overlay?.letTouchesThrough(false) }
+            override fun onCancelled(gestureDescription: GestureDescription?) { overlay?.letTouchesThrough(false) }
+        }
+        val sent = dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), done, null)
+        if (!sent) overlay?.letTouchesThrough(false)
+        return sent
     }
 
     companion object {

@@ -29,6 +29,7 @@ internal class AgentOverlay(private val context: Context) {
     private var pill: LinearLayout? = null
     private var label: TextView? = null
     private var rings: RingView? = null
+    private var pillParams: WindowManager.LayoutParams? = null
     var onStop: (() -> Unit)? = null
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, context.resources.displayMetrics)
@@ -70,7 +71,7 @@ internal class AgentOverlay(private val context: Context) {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 y = dp(44f).toInt()
             }
-            runCatching { wm.addView(l, params) }.onSuccess { pill = l; label = t }
+            runCatching { wm.addView(l, params) }.onSuccess { pill = l; label = t; pillParams = params }
 
             val r = RingView(context)
             val ringParams = WindowManager.LayoutParams(
@@ -94,10 +95,23 @@ internal class AgentOverlay(private val context: Context) {
 
     fun pulse(x: Int, y: Int) = rings?.pulse(x.toFloat(), y.toFloat())
 
+    /**
+     * While the agent's own finger is down the pill lets touches through:
+     * a tap meant for a search bar under it would otherwise land on the pill.
+     */
+    fun letTouchesThrough(through: Boolean) {
+        val view = pill ?: return
+        val params = pillParams ?: return
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        params.flags = if (through) params.flags or flag else params.flags and flag.inv()
+        runCatching { wm.updateViewLayout(view, params) }
+    }
+
     fun hide() {
         pill?.let { runCatching { wm.removeView(it) } }
         rings?.let { runCatching { wm.removeView(it) } }
         pill = null
+        pillParams = null
         label = null
         rings = null
     }
