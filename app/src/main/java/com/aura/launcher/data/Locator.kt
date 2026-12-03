@@ -55,11 +55,11 @@ object Locator {
      * cancelled with the coroutine; it does not leave ongoing GPS updates
      * behind.
      */
-    suspend fun currentOrLastKnown(context: Context): Location? {
+    suspend fun currentOrLastKnown(context: Context, maxAgeMs: Long = FRESH_LOCATION_MS): Location? {
         if (!hasPermission(context)) return null
         val previous = lastKnown(context)
         val age = previous?.let { System.currentTimeMillis() - it.time }
-        if (previous != null && age != null && age in 0..FRESH_LOCATION_MS) return previous
+        if (previous != null && age != null && age in 0..maxAgeMs) return previous
 
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             ?: return previous

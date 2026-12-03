@@ -80,7 +80,8 @@ class Routines(private val context: Context, private val scope: CoroutineScope) 
         if (!_enabled.value || packageName == context.packageName) return
         _suggestion.value = _suggestion.value?.takeUnless { it.packageName == packageName }
         scope.launch {
-            val here = Locator.lastKnown(context)?.takeIf { System.currentTimeMillis() - it.time < FIX_FRESH_MS }
+            // A place two hours old is home, not the bus stop: ask for a fresh one.
+            val here = Locator.currentOrLastKnown(context, FIX_FRESH_MS)?.takeIf { System.currentTimeMillis() - it.time < FIX_FRESH_MS }
             val event = Opened(packageName, System.currentTimeMillis(), here?.latitude, here?.longitude)
             lock.withLock {
                 val list = load()
@@ -103,14 +104,23 @@ class Routines(private val context: Context, private val scope: CoroutineScope) 
             return
         }
         scope.launch {
-            val here = Locator.currentOrLastKnown(context)
+            val here = Locator.currentOrLastKnown(context, FIX_FRESH_MS)
+                ?.takeIf { System.currentTimeMillis() - it.time < FIX_FRESH_MS }
             val list = lock.withLock { load().toList() }
             _suggestion.value = here?.let { suggest(list, System.currentTimeMillis(), it.latitude, it.longitude) }
+                ?.takeUnless { isPutAside(it.packageName) }
         }
     }
 
-    /** Put aside until the next time the home screen shows somewhere else or later. */
-    fun dismiss() { _suggestion.value = null }
+    /** Put aside: not offered again for a few hours. */
+    fun dismiss() {
+        val p = _suggestion.value?.packageName ?: return
+        prefs.edit().putString(KEY_ASIDE, p).putLong(KEY_ASIDE_UNTIL, System.currentTimeMillis() + ASIDE_MS).apply()
+        _suggestion.value = null
+    }
+
+    private fun isPutAside(packageName: String): Boolean =
+        prefs.getString(KEY_ASIDE, null) == packageName && System.currentTimeMillis() < prefs.getLong(KEY_ASIDE_UNTIL, 0)
 
     private suspend fun load(): MutableList<Opened> {
         events?.let { return it }
@@ -129,7 +139,11 @@ class Routines(private val context: Context, private val scope: CoroutineScope) 
         private const val KEY_ON = "on"
         private const val KEEP_MS = 60L * 24 * 60 * 60 * 1000
         private const val MAX_EVENTS = 4000
-        private const val FIX_FRESH_MS = 15 * 60 * 1000L
+        /** A position older than this may be somewhere else already. */
+        private const val FIX_FRESH_MS = 5 * 60 * 1000L
+        private const val KEY_ASIDE = "aside"
+        private const val KEY_ASIDE_UNTIL = "aside_until"
+        private const val ASIDE_MS = 4 * 60 * 60 * 1000L
 
         /** Within this, "the same place" — a bus stop, a building's entrance. */
         const val NEAR_M = 250f
