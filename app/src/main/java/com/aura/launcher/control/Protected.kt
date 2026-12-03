@@ -9,16 +9,27 @@ import android.content.Context
  * also refuse to run while an accessibility service is on.
  */
 object Protected {
-    private val HINTS = listOf(
-        "nubank", "com.nu.", "santander", "itau", "bradesco", "bancodobrasil", "bb.android",
-        "caixa", "bancointer", "c6bank", "picpay", "mercadopago", "banrisul", "sicredi",
-        "sicoob", "safra", "original", "neon", "pagbank", "pagseguro", "willbank", "btg",
-        "xpi", "nuinvest", "binance", "revolut", "paypal", "wise", "bbva",
+    /** Distinctive enough to match anywhere in the package name. */
+    private val NAMES = listOf(
+        "nubank", "santander", "itau", "bradesco", "bancodobrasil", "caixa", "gabba", "bancointer",
+        "intermedium", "c6bank", "banrisul", "sicredi", "sicoob", "willbank", "bancopan", "agibank",
+        "bancobmg", "daycoval", "banestes", "nuinvest", "toroinvestimentos", "bankofamerica",
+        "picpay", "mercadopago", "pagseguro", "pagbank", "recargapay", "infinitepay", "cloudwalk",
+        "paypal", "transferwise", "revolut", "binance", "meugovbr",
+    )
+
+    /** Short names, matched only as a whole part of the package ("com.nu.production"). */
+    private val PARTS = setOf(
+        "nu", "bb", "inter", "neon", "btg", "xp", "xpi", "rico", "clear", "digio", "sofisa", "safra",
+        "original", "wise", "bbva", "hsbc", "citi", "chase", "bs2", "brb", "banese", "nomad",
+        "stone", "cielo", "getnet", "sumup", "ame", "mercantil",
     )
 
     fun isProtected(context: Context, packageName: String): Boolean {
         val p = packageName.lowercase()
         if (p.isEmpty() || p == context.packageName) return false
-        return HINTS.any { it in p }
+        // Government apps (gov.br, Caixa Tem, FGTS) check for the same thing.
+        if (p.startsWith("br.gov.")) return true
+        return NAMES.any { it in p } || p.split('.').any { it in PARTS }
     }
 }

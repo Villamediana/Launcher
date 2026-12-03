@@ -8,7 +8,9 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -65,6 +67,32 @@ object ScreenSwitch {
             Settings.Secure.putString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, rest.joinToString(":"))
             if (rest.isEmpty()) Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0)
         }.onFailure { Log.w(TAG, "Could not switch off", it) }
+    }
+
+    /**
+     * A bank is about to open from the launcher: screen control goes first.
+     *
+     * Banks look for accessibility services the moment their process
+     * starts, before any window shows — switching off when the bank's
+     * screen appears is too late, and the bank has already warned. So the
+     * service is switched off here, and [open] runs once Android has let it
+     * go. True when the launch was taken over.
+     */
+    fun clearFor(context: Context, scope: CoroutineScope, packageName: String, open: () -> Unit): Boolean {
+        if (!Protected.isProtected(context, packageName) || ScreenAgent.running) return false
+        val service = ScreenService.instance
+        val toggle = canToggle(context)
+        if (service == null && !(toggle && enabledInSettings(context))) return false
+        if (toggle) turnOff(context) else service?.disableSelf()
+        scope.launch {
+            withTimeoutOrNull(1_500) {
+                while (ScreenService.instance != null || enabledInSettings(context)) delay(40)
+            }
+            // The bank's process reads the list Android hands out; give it a beat.
+            delay(150)
+            open()
+        }
+        return true
     }
 
     /** Android's accessibility list, with the launcher's row marked where the phone supports it. */
