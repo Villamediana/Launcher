@@ -7,11 +7,13 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Base64
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
@@ -70,8 +72,14 @@ class ScreenService : AccessibilityService() {
         ScreenAgent.onServiceReady(application as com.aura.launcher.AuraApp)
     }
 
+    /** When the screen last changed (not counting the launcher's own pill). */
+    @Volatile
+    private var lastChange = 0L
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        event ?: return
+        if (event.packageName?.toString() != packageName) lastChange = SystemClock.uptimeMillis()
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (Protected.isProtected(this, pkg) && !ScreenAgent.running) {
             // Nothing to do here, and a bank checks for exactly this. Turned
@@ -93,6 +101,33 @@ class ScreenService : AccessibilityService() {
         overlay?.hide()
         instance = null
         super.onDestroy()
+    }
+
+    /**
+     * While a task runs the service also hears every change on screen, to
+     * know when an app has settled; the rest of the time it hears only
+     * window changes, so being on costs next to nothing.
+     */
+    fun watchClosely(on: Boolean) {
+        val info = serviceInfo ?: return
+        info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+            (if (on) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED else 0)
+        info.notificationTimeout = if (on) 50 else 100
+        runCatching { serviceInfo = info }
+    }
+
+    /**
+     * Waits until the screen stops changing: at least [min] ms after an
+     * action, then until nothing changed for [quiet] ms, never more than
+     * [max] ms (a video or a spinner never goes quiet).
+     */
+    suspend fun settle(min: Long = 220, quiet: Long = 280, max: Long = 1_600) {
+        val start = SystemClock.uptimeMillis()
+        delay(min)
+        while (SystemClock.uptimeMillis() - start < max) {
+            if (SystemClock.uptimeMillis() - lastChange >= quiet) return
+            delay(40)
+        }
     }
 
     // ------------------------------------------------------------- reading --

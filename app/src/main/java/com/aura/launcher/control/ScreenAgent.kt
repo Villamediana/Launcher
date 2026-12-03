@@ -53,28 +53,33 @@ object ScreenAgent {
     }
 
     /** A task asked for while the service was off, waiting for the person to switch it on. */
-    private var pending: Pair<String, Long>? = null
+    private data class Pending(val task: String, val startIn: String?, val at: Long)
+    private var pending: Pending? = null
     private const val PENDING_MS = 3 * 60_000L
 
     /** Keeps the task until the service is switched on by hand (see [onServiceReady]). */
-    fun startWhenOn(task: String) {
-        pending = task to System.currentTimeMillis()
+    fun startWhenOn(task: String, startIn: String? = null) {
+        pending = Pending(task, startIn, System.currentTimeMillis())
     }
 
     /** The service just connected: a task that was waiting for it starts now. */
     internal fun onServiceReady(app: AuraApp) {
-        val (task, at) = pending ?: return
+        val p = pending ?: return
         pending = null
-        if (System.currentTimeMillis() - at > PENDING_MS) return
+        if (System.currentTimeMillis() - p.at > PENDING_MS) return
         app.scope.launch {
             // Android's "allow full control?" dialog is still closing.
             delay(1_200)
-            start(app, task)
+            start(app, p.task, p.startIn)
         }
     }
 
-    /** Starts a task; the assistant's window has already stepped aside. */
-    fun start(app: AuraApp, task: String) {
+    /**
+     * Starts a task; the assistant's window has already stepped aside.
+     * [startIn] is the app the task happens in, when the assistant knew it:
+     * opened straight away, without a step of the model to decide that.
+     */
+    fun start(app: AuraApp, task: String, startIn: String? = null) {
         val previous = job
         offLater?.cancel()
         running = true
@@ -90,7 +95,8 @@ object ScreenAgent {
                 service = ScreenService.instance ?: return@launch
                 service.overlay?.onStop = { stop() }
                 service.overlay?.show(res.getString(R.string.agent_starting))
-                val message = loop(app, service, task)
+                service.watchClosely(true)
+                val message = loop(app, service, task, startIn)
                 service.overlay?.show("✓ " + message.ifBlank { res.getString(R.string.agent_done) })
                 delay(3_500)
             } catch (e: CancellationException) {
@@ -101,6 +107,7 @@ object ScreenAgent {
                 service?.overlay?.show(res.getString(R.string.agent_failed, e.message ?: ""))
                 withContext(NonCancellable) { delay(4_000) }
             } finally {
+                service?.watchClosely(false)
                 service?.overlay?.hide()
                 if (job == coroutineContext[Job]) {
                     running = false
@@ -113,10 +120,16 @@ object ScreenAgent {
         }
     }
 
-    private suspend fun loop(app: AuraApp, service: ScreenService, task: String): String {
+    private suspend fun loop(app: AuraApp, service: ScreenService, task: String, startIn: String?): String {
         val res = app.resources
         val config = app.ai.config.value
         val log = ArrayList<String>()
+        if (startIn != null) {
+            service.overlay?.show(res.getString(R.string.agent_open, startIn))
+            val opened = openApp(app, startIn)
+            log += "0. open_app name=$startIn → $opened"
+            if (opened.startsWith("ok")) service.settle(min = 500, max = 2_500)
+        }
         var look = false
         var last: String? = null
         var repeats = 0
@@ -147,13 +160,12 @@ object ScreenAgent {
                 service.overlay?.show(describe(name, args, screen, res))
                 val result = act(app, service, screen, name, args)
                 log += "$step. $name ${shortArgs(args)} → $result"
-                if (name != "wait") delay(SETTLE_MS)
+                if (name == "open_app") service.settle(min = 500, max = 2_500)
+                else if (name != "wait") service.settle()
             }
         }
         return res.getString(R.string.agent_too_long)
     }
-
-    private const val SETTLE_MS = 650L
 
     private fun JsonObject.s(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.i(key: String): Int? = (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.toIntOrNull() }
@@ -182,15 +194,17 @@ object ScreenAgent {
             }
             "back" -> if (service.global(AccessibilityService.GLOBAL_ACTION_BACK)) "ok" else "error"
             "home" -> if (service.global(AccessibilityService.GLOBAL_ACTION_HOME)) "ok" else "error"
-            "open_app" -> withContext(Dispatchers.Main) {
-                val entry = app.semanticIndex.value.resolve(args.s("name").orEmpty(), minScore = 0.6f)
-                    ?: return@withContext "error: no app called \"${args.s("name")}\""
-                if (Protected.isProtected(app, entry.packageName)) return@withContext "error: protected app"
-                if (app.appRepository.launch(entry)) { delay(900); "ok: opened ${entry.displayLabel}" } else "error: did not open"
-            }
+            "open_app" -> openApp(app, args.s("name").orEmpty())
             "wait" -> { delay(((args.i("seconds") ?: 1).coerceIn(1, 8)) * 1000L); "ok" }
             else -> "error: unknown action $name"
         }
+    }
+
+    private suspend fun openApp(app: AuraApp, name: String): String = withContext(Dispatchers.Main) {
+        val entry = app.semanticIndex.value.resolve(name, minScore = 0.6f)
+            ?: return@withContext "error: no app called \"$name\""
+        if (Protected.isProtected(app, entry.packageName)) return@withContext "error: protected app"
+        if (app.appRepository.launch(entry)) "ok: opened ${entry.displayLabel}" else "error: did not open"
     }
 
     private fun describe(name: String, args: JsonObject, screen: Screen, res: android.content.res.Resources): String {
