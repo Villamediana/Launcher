@@ -21,7 +21,7 @@ import kotlin.math.log10
  * (gpt-4o-mini-transcribe and the like): far better than most phones' own
  * recogniser with names, accents and mixed languages.
  *
- * The voice is recorded on the phone (Opus, about 3 KB a second) and sent
+ * The voice is recorded on the phone (Opus, about 6 KB a second) and sent
  * once listening ends; the words stream back. Listening ends when the
  * person lets go of the pill (walkie-talkie) or, when not held, after a
  * short silence once they have spoken.
@@ -73,7 +73,10 @@ class CloudVoice(
             }
             r.setAudioChannels(1)
             r.setAudioSamplingRate(16_000)
-            r.setAudioEncodingBitRate(24_000)
+            // 24 kbps was too little: short questions came back as another
+            // language ("¿Qué tengo hoy en la agenda?" → German). 48 kbps
+            // hears as well as uncompressed audio and is still small.
+            r.setAudioEncodingBitRate(BIT_RATE)
             r.setOutputFile(out.absolutePath)
             r.prepare()
             r.start()
@@ -152,9 +155,24 @@ class CloudVoice(
         _level.value = 0f
     }
 
-    private companion object {
-        const val TAG = "CloudVoice"
-        const val SAMPLE_MS = 60L
-        const val MIN_BYTES = 1_500L
+    companion object {
+        /**
+         * What the transcriber is told before it hears: that these are
+         * requests to a phone, in Portuguese or Spanish, and the names of the
+         * apps on it (so "Moovit" comes back as Moovit). A bare list of names
+         * says nothing about the language, and a short question could come
+         * back translated.
+         */
+        fun hint(appNames: List<String>): String {
+            val names = appNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(80)
+            return HINT + if (names.isEmpty()) "" else " Apps: " + names.joinToString(", ") + "."
+        }
+
+        private const val HINT = "Pedidos ao assistente do celular, em português ou en español. " +
+            "Abre o WhatsApp. Pon una alarma para las siete."
+        private const val TAG = "CloudVoice"
+        private const val SAMPLE_MS = 60L
+        private const val MIN_BYTES = 1_500L
+        private const val BIT_RATE = 48_000
     }
 }

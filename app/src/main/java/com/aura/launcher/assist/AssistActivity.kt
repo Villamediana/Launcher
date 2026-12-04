@@ -49,10 +49,9 @@ class AssistActivity : ComponentActivity(), AssistHost {
         val language = app.currentSettings.value.language ?: defaultLanguageFor(this)
         val hearModel = app.ai.config.value.hearModel
         voice = if (hearModel.isNotBlank()) {
-            // The names of the apps on the phone, so "Moovit" comes back as Moovit.
-            val names = app.appRepository.apps.value.map { it.displayLabel }.distinct().take(80).joinToString(", ")
+            val prompt = CloudVoice.hint(app.appRepository.apps.value.map { it.displayLabel })
             CloudVoice(this, lifecycleScope) { audio, mime, onDelta ->
-                app.foundry.transcribe(audio, mime, hearModel, prompt = names, onDelta = onDelta)
+                app.foundry.transcribe(audio, mime, hearModel, prompt = prompt, onDelta = onDelta)
             }
         } else {
             Voice(this, language.toLocale().toLanguageTag())
