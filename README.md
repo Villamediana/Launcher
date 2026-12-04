@@ -9,7 +9,7 @@ Sem feed, sem barulho — só a sua tela inicial, do jeito que você desenhar. E
 ![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.4-222)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.5-222)
 
 </div>
 
