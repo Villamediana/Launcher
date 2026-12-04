@@ -34,7 +34,7 @@ class LiveFoundryProbe {
         assumeTrue(key != null && url != null)
         val app: AuraApp = ApplicationProvider.getApplicationContext()
         val called = mutableListOf<String>()
-        val tools = (PhoneTools.all(app) + ScreenTool(app) + ReadScreenTool()).map { real ->
+        val tools = PhoneTools.all(app).map { real ->
             object : AssistTool {
                 override val name = real.name
                 override val definition = real.definition
@@ -44,7 +44,6 @@ class LiveFoundryProbe {
                     called += "${real.name}$args"
                     return when (real.name) {
                         "agenda" -> "ok:\n- Dentista: 15:00"
-                        "read_screen" -> "ok: WhatsApp shows:\nMãe\nfilho, amanhã o almoço é às 13h na casa da vó, traz o bolo\n14:02"
                         else -> "ok"
                     }
                 }
@@ -64,8 +63,7 @@ class LiveFoundryProbe {
             "compartilha no whatsapp o texto: bom dia!",
             "manda uma mensagem pro João no WhatsApp dizendo que eu chego às 8",
             "abre o youtube e procura receita de bolo de cenoura",
-            "resume isso aqui pra mim",
-            "o que significa essa mensagem?",
+            "manda pra Maria no WhatsApp que eu chego às 8",
         )) {
             called.clear()
             val a = Assistant(
@@ -83,24 +81,6 @@ class LiveFoundryProbe {
         println("PROBE usage=" + usage.joinToString { "in ${it.input}/cached ${it.cached}/write ${it.cacheWrite}/out ${it.output}" })
     }
 
-    /** One step of the screen agent on a fake WhatsApp chat list. */
-    @Test fun screenAgentStep() {
-        assumeTrue(key != null && url != null)
-        val screen = com.aura.launcher.control.Screen(
-            "WhatsApp", "com.whatsapp", com.aura.launcher.control.FakeScreens.chats(), false, 1080, 2400,
-        )
-        val client = FoundryClient({ url!! }, { key })
-        repeat(2) {
-            val body = Foundry.body(
-                AiConfig(url!!, true, model, model), com.aura.launcher.control.ScreenAgent.PROMPT,
-                listOf(com.aura.launcher.control.ScreenAgent.turn("manda pro João que eu chego às 8", listOf("1. open_app name=WhatsApp → ok"), screen, 2, null)),
-                com.aura.launcher.control.ScreenAgent.TOOLS, 700, "launcher-screen",
-            )
-            val reply = runBlocking { client.respond(body) }
-            println("PROBE screen → " + reply.calls.joinToString { "${it.str("name")}${it.str("arguments")}" } +
-                " usage in ${reply.usage.input}/cached ${reply.usage.cached}/out ${reply.usage.output}")
-        }
-    }
     /** Latency of the knobs that could make it faster: verbosity, reasoning effort. */
     @Test fun speed() {
         assumeTrue(key != null && url != null)
@@ -122,22 +102,13 @@ class LiveFoundryProbe {
             timed("ask/plain", ask)
             timed("ask/verbosity-low", JsonObject(ask + ("text" to verbose)))
         }
-        val screen = com.aura.launcher.control.Screen("WhatsApp", "com.whatsapp", com.aura.launcher.control.FakeScreens.chats(), false, 1080, 2400)
-        val step = Foundry.body(cfg, com.aura.launcher.control.ScreenAgent.PROMPT,
-            listOf(com.aura.launcher.control.ScreenAgent.turn("manda pro João que eu chego às 8", listOf("1. open_app name=WhatsApp → ok"), screen, 2, null)),
-            com.aura.launcher.control.ScreenAgent.TOOLS, 700, "launcher-screen")
-        for (effort in listOf("low", "none", "minimal")) repeat(2) {
-            val r = kotlinx.serialization.json.buildJsonObject { put("effort", kotlinx.serialization.json.JsonPrimitive(effort)) }
-            runCatching { timed("screen/$effort", JsonObject(step + ("reasoning" to r) + ("text" to verbose))) }
-                .onFailure { println("PROBE speed screen/$effort failed: ${it.message}") }
-        }
     }
     /** Does a tiny request made while the person talks leave the cache warm for the real one? */
     @Test fun warmUp() {
         assumeTrue(key != null && url != null)
         val client = FoundryClient({ url!! }, { key })
         val app: AuraApp = ApplicationProvider.getApplicationContext()
-        val tools = kotlinx.serialization.json.buildJsonArray { (PhoneTools.all(app) + ScreenTool(app)).forEach { add(it.definition) }; add(Assistant.WEB_SEARCH) }
+        val tools = kotlinx.serialization.json.buildJsonArray { PhoneTools.all(app).forEach { add(it.definition) }; add(Assistant.WEB_SEARCH) }
         val cfg = AiConfig(url!!, true, model, model)
         val cacheKey = "probe-warm-" + System.currentTimeMillis()
         fun body(text: String, max: Int) = Foundry.body(cfg, Assistant.PROMPT, listOf(Foundry.userText(text)), tools, max, cacheKey, listOf("web_search_call.results"))
@@ -164,12 +135,12 @@ class LiveFoundryProbe {
         }
         println("PROBE transcribe first ${(first - t0) / 1_000_000}ms total ${(System.nanoTime() - t0) / 1_000_000}ms usage=$usage → $text")
     }
-    /** Follow-ups that need the exchange before: an action, a read screen, pictures from a search. */
+    /** Follow-ups that need the exchange before: an action, an agenda, pictures from a search. */
     @Test fun followUps() {
         assumeTrue(key != null && url != null)
         val app: AuraApp = ApplicationProvider.getApplicationContext()
         val called = mutableListOf<String>()
-        val tools = (PhoneTools.all(app) + ScreenTool(app) + ReadScreenTool()).map { real ->
+        val tools = PhoneTools.all(app).map { real ->
             object : AssistTool {
                 override val name = real.name
                 override val definition = real.definition
@@ -177,7 +148,7 @@ class LiveFoundryProbe {
                 override fun label(args: JsonObject, res: Resources) = real.name
                 override suspend fun run(args: JsonObject, host: AssistHost): String {
                     called += "${real.name}$args"
-                    return if (real.name == "read_screen") "ok: WhatsApp shows:\nMãe\nfilho, amanhã o almoço é às 13h na casa da vó, traz o bolo\n14:02" else "ok"
+                    return if (real.name == "agenda") "ok:\n- Dentista: 15:00\n- Academia: 19:00" else "ok"
                 }
             }
         }
@@ -187,7 +158,7 @@ class LiveFoundryProbe {
         }
         for (chat in listOf(
             listOf("liga a lanterna", "agora desliga"),
-            listOf("o que significa essa mensagem?", "responde ela dizendo que eu vou sim e levo o bolo"),
+            listOf("o que eu tenho hoje na agenda?", "e que horas é o segundo?"),
             listOf("me mostra fotos da torre eiffel", "qual a altura dela?", "abre a página da segunda foto"),
         )) {
             val memory = Conversation()

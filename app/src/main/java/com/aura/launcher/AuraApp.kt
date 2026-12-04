@@ -130,7 +130,6 @@ class AuraApp : Application() {
         }
 
         appRepository.onLaunched = { routines.noteOpened(it.packageName) }
-        appRepository.beforeLaunch = { entry, go -> com.aura.launcher.control.ScreenSwitch.clearFor(this, scope, entry.packageName, go) }
         appRepository.start()
 
         // Alias changes drive an app-list reload — the sort key and the

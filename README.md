@@ -9,7 +9,7 @@ Sem feed, sem barulho — só a sua tela inicial, do jeito que você desenhar. E
 ![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.3-222)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.4-222)
 
 </div>
 
@@ -29,8 +29,7 @@ Cada gesto abre um app, o que você escolher.
 - 🔎 **Gaveta que entende você** — busca tolerante a erro de digitação e acento, índice alfabético na borda, apps ocultos, apelidos e atalhos.
 - 🌄 **Papel de parede** — papel ou uma foto sua, tema claro e escuro.
 - 📖 **Tema Papel** — o launcher inteiro como papel de verdade: creme, grão, tinta marrom e letra de livro.
-- 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda, resume o que está na sua tela e lembra das últimas 3 conversas (com o que fez, as fotos e as fontes) por meia hora. Segure a pílula para falar e solte para mandar, como um walkie-talkie. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular), com dois modelos: um que pensa e um que ouve (gpt-4o-mini-transcribe, ou o reconhecimento do próprio celular).
-- 🖐️ **Controle de tela** — "manda pro João que eu chego às 8": o assistente usa os apps por você, passo a passo, com uma pílula mostrando o que está fazendo. Liga-se à mão na acessibilidade e se desliga sozinho quando um banco abre; bancos nunca são tocados.
+- 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda e lembra das últimas 3 conversas (com o que fez, as fotos e as fontes) por meia hora. Segure a pílula para falar e solte para mandar, como um walkie-talkie. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular), com dois modelos: um que pensa e um que ouve (gpt-4o-mini-transcribe, ou o reconhecimento do próprio celular).
 - 📍 **Rotinas** — o app do ônibus no ponto, o da catraca no trabalho: o launcher aprende no próprio celular e oferece com um toque.
 - 💾 **Backup** — gestos, papel de parede, preferências e listas num arquivo só.
 - 🌍 **Português, español, English.**
@@ -79,7 +78,6 @@ app/src/main/java/com/aura/launcher/
   ui/theme     temas e papel de parede
   ai/          Foundry, assistente e funções do celular
   assist/      a pílula e o cartão de resposta
-  control/     controle de tela (acessibilidade, só durante a tarefa)
   routine/     rotinas por lugar e hora
 ```
 
@@ -91,11 +89,7 @@ app/src/main/java/com/aura/launcher/
 - Responses API v1 (`/openai/v1/responses`), `store: false`, `max_output_tokens`.
 - Cache: instruções e ferramentas sempre iguais e primeiro; data, lugar e pergunta vão no fim. GPT-5.6+ recebe `prompt_cache_breakpoint` + `prompt_cache_options`; GPT-4.1 a 5.5, `prompt_cache_retention: 24h`; todos, `prompt_cache_key`. Medido no gpt-5.6-luna: 99% da entrada vem do cache a partir do segundo pedido.
 - Comando que só age (abrir app, lanterna, timer) é **uma** chamada só.
-- Controle de tela: a tela vai como lista de texto, não imagem; cada passo ≈ 800 tokens.
 - A primeira pergunta depois de um tempo parado não espera: ao abrir o cartão a conexão já abre, e quando a pessoa começa a falar um pedido mínimo aquece o cache se ele esfriou.
-- Controle de tela à mão: Acessibilidade › Launcher — controle de tela. Quando um banco abre ele se desliga sozinho; pedir uma tarefa com ele desligado abre o botão e a tarefa começa assim que ele liga. Dá para pôr no atalho de acessibilidade (teclas de volume).
-- Para ele ligar e desligar sozinho a cada tarefa, uma vez, com um computador:
-  `adb shell pm grant com.villamediana.launcher android.permission.WRITE_SECURE_SETTINGS`
 
 ---
 

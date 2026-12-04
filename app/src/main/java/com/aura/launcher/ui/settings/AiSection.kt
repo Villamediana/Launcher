@@ -147,7 +147,6 @@ internal fun AiSettings(app: AuraApp) {
     )
     Hint(stringResource(R.string.ai_default_hint))
 
-    ScreenControlSettings()
 
     Spacer(Modifier.height(10.dp))
     GroupLabel(stringResource(R.string.ai_spent_title))

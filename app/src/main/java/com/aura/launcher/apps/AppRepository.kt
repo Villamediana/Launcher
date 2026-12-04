@@ -265,20 +265,7 @@ class AppRepository(
         sourceBounds: android.graphics.Rect? = null,
         /** ActivityOptions as a bundle — the opening animation. See LaunchReveal. */
         options: android.os.Bundle? = null,
-    ): Boolean {
-        val go = { startApp(entry, sourceBounds, options).also { if (it) onLaunched?.invoke(entry) } }
-        // Something has to happen first (screen control switching off
-        // before a bank starts): it opens the app itself when ready.
-        if (beforeLaunch?.invoke(entry) { go() } == true) return true
-        return go()
-    }
-
-    /**
-     * Asked before every app the launcher opens; true means it took the
-     * launch over and will start the app itself (see ScreenSwitch.clearFor).
-     */
-    @Volatile
-    var beforeLaunch: ((AppEntry, () -> Unit) -> Boolean)? = null
+    ): Boolean = startApp(entry, sourceBounds, options).also { if (it) onLaunched?.invoke(entry) }
 
     private fun startApp(
         entry: AppEntry,

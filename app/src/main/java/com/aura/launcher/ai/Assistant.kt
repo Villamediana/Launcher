@@ -81,8 +81,6 @@ interface AssistTool {
 object AssistToolbox {
     fun all(app: AuraApp): List<AssistTool> = buildList {
         addAll(PhoneTools.all(app))
-        add(ScreenTool(app))
-        add(ReadScreenTool())
     }
 }
 
@@ -419,10 +417,9 @@ Web search:
 Actions:
 - Your functions act on the phone. Call one only when the person asks for that action ("open X", "turn on the flashlight", "set a timer"). A question that merely mentions an app is not a request to open it.
 - When you also have something to say, write the text first and call the action last, in the same response.
-- Never announce an action ("I'll reply…", "Opening…") without calling its function in that same response. Replying to or messaging someone inside an app is control_screen.
+- Never announce an action ("I'll reply…", "Opening…") without calling its function in that same response.
+- You cannot tap or type inside other apps. For a message to someone, use send_text (they pick the chat and send); for anything else inside an app, open it and say in one sentence what to do there.
 - If an action fails, say so in one short sentence.
-
-What is on their screen: when the person points at it ("this", "this message", "summarize this", "translate this"), call read_screen first, then answer about it.
 
 Earlier exchanges: the last few questions come before the new one. In front of each earlier answer the app noted in [brackets] what was done on the phone and what it returned, and the pictures and sources shown. Use them for follow-ups ("and tomorrow?", "turn it off", "send it to her", "the second picture") without asking again — and call the function again when the new request needs an action. Never write such [bracket] notes yourself.
 

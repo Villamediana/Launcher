@@ -188,21 +188,21 @@ class AssistantTest {
     /** What is kept of an exchange: actions with their results, the answer, what was shown — no ids, no loose calls. */
     @Test fun anExchangeIsRememberedWithWhatHappened() {
         val items = listOf(
-            Foundry.userText("[sexta, 4 dez 2026]\no que diz essa mensagem?"),
+            Foundry.userText("[sexta, 4 dez 2026]\no que tenho hoje?"),
             Json.parseToJsonElement("""{"type":"reasoning","id":"rs_1","summary":[]}"""),
-            Json.parseToJsonElement("""{"type":"function_call","id":"fc_1","call_id":"c1","name":"read_screen","arguments":"{}","status":"completed"}"""),
-            Foundry.callOutput("c1", "ok: WhatsApp shows:\n" + "Mãe: almoço às 13h. ".repeat(200)),
-            Json.parseToJsonElement("""{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"Sua mãe marcou o almoço às 13h.","annotations":[]}]}"""),
+            Json.parseToJsonElement("""{"type":"function_call","id":"fc_1","call_id":"c1","name":"agenda","arguments":"{}","status":"completed"}"""),
+            Foundry.callOutput("c1", "ok:\n" + "- Almoço com a mãe: 13:00\n".repeat(200)),
+            Json.parseToJsonElement("""{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"Almoço com sua mãe às 13h.","annotations":[]}]}"""),
             Json.parseToJsonElement("""{"type":"function_call","id":"fc_2","call_id":"c2","name":"open_app","arguments":"{}"}"""),
         )
-        val shown = Turn("o que diz essa mensagem?", images = listOf(WebImage("t", "f", "https://p/1", "Bolo")), sources = listOf(Source("ge", "https://ge/x")))
+        val shown = Turn("o que tenho hoje?", images = listOf(WebImage("t", "f", "https://p/1", "Bolo")), sources = listOf(Source("ge", "https://ge/x")))
         val kept = Assistant.compact(items, shown)
         assertEquals(listOf("user", "assistant"), kept.map { it["role"]!!.jsonPrimitive.content })
         assertTrue(kept.none { "id" in it })
         val said = kept[1]["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
-        assertTrue(said, said.startsWith("[Done on the phone: read_screen({}) → ok: WhatsApp shows:"))
+        assertTrue(said, said.startsWith("[Done on the phone: agenda({}) → ok:"))
         assertTrue(said.contains("1. Bolo (https://p/1)") && said.contains("ge (https://ge/x)"))
-        assertTrue(said.endsWith("Sua mãe marcou o almoço às 13h."))
+        assertTrue(said.endsWith("Almoço com sua mãe às 13h."))
         assertTrue(!said.contains("open_app"))
         assertTrue(said.length < 2_200)
     }
