@@ -52,10 +52,17 @@ data class Turn(
     val attached: List<AttachedNote> = emptyList(),
     /** What the assistant wrote to (or erased from) its memory during this question. */
     val memories: List<MemoryNote> = emptyList(),
-)
+    /** Stable for the card's animations while older turns scroll away. */
+    val id: Long = nextId(),
+) {
+    companion object {
+        private val seq = java.util.concurrent.atomic.AtomicLong()
+        fun nextId() = seq.incrementAndGet()
+    }
+}
 
 /** One attachment as the card shows it. */
-data class AttachedNote(val name: String, val thumb: String?)
+data class AttachedNote(val name: String, val thumb: String?, val file: String? = null, val mime: String = "", val size: Int? = null)
 
 /** "Lembrei: Ana — mora em Campinas", with a way to take it back. */
 data class MemoryNote(val kind: Kind, val about: String, val text: String, val undone: Boolean = false) {
@@ -247,7 +254,7 @@ class Assistant(
         host?.let { screen = it }
         job?.cancel()
         lastAsked = System.currentTimeMillis()
-        val attached = attachments.map { AttachedNote(it.name, it.thumb) }
+        val attached = attachments.map { AttachedNote(it.name, it.thumb, it.file, it.mime, it.data?.size ?: it.text?.length) }
         // The screen keeps the last [MAX_SHOWN] questions; the model only the last [MAX_EXCHANGES].
         _state.update { it.copy(turns = (it.turns + Turn(q, attached = attached)).takeLast(MAX_SHOWN), working = Working.THINKING) }
         job = scope.launch {

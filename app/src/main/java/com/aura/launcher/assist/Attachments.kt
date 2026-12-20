@@ -57,6 +57,20 @@ object Attachments {
         }
     }
 
+    /**
+     * A copy in the cache (what the card opens when tapped). Copies older than
+     * a day are swept on the way.
+     */
+    fun keep(context: Context, a: Attachment): Attachment {
+        if (a.file != null) return a
+        val dir = java.io.File(context.cacheDir, "anexos").apply { mkdirs() }
+        dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
+        val safe = a.name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(80).ifBlank { "anexo" }
+        val f = java.io.File(dir, "${System.nanoTime()}-$safe")
+        runCatching { f.writeBytes(a.data ?: a.text?.toByteArray() ?: return a) }.onFailure { return a }
+        return a.withFile(f.absolutePath)
+    }
+
     /** A photo from the gallery: turned upright, shrunk, as JPEG. */
     fun picture(name: String, bytes: ByteArray): Attachment {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

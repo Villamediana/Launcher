@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -69,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -140,7 +142,12 @@ fun AssistScreen(
     onRemoveAttachment: (Int) -> Unit = {},
     /** Takes back a memory note: (turn, note). */
     onUndoMemory: (Int, Int) -> Unit = { _, _ -> },
+    /** Opens an attached file in the app made for it. */
+    onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
 ) {
+    // Pictures opened big, over everything.
+    var viewer by remember { mutableStateOf<Pair<List<Viewable>, Int>?>(null) }
+    val onView: (List<Viewable>, Int) -> Unit = { items, i -> if (items.isNotEmpty()) viewer = items to i }
     val colors = Aura.colors
     // Kept while the launcher lives: closing the assistant or switching to the
     // voice and back brings back the box where the person was writing, text and all.
@@ -178,6 +185,8 @@ fun AssistScreen(
                     onSetup = onSetup,
                     onConfirm = onConfirm,
                     onUndoMemory = onUndoMemory,
+                    onView = onView,
+                    onOpenFile = onOpenFile,
                     modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp),
                 )
             }
@@ -196,9 +205,17 @@ fun AssistScreen(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
-            if (pending.isNotEmpty()) {
-                PendingRow(pending, onRemoveAttachment)
-                Spacer(Modifier.height(10.dp))
+            AnimatedVisibility(
+                visible = pending.isNotEmpty(),
+                enter = fadeIn() + androidx.compose.animation.expandVertically(),
+                exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
+            ) {
+                Box(Modifier.padding(bottom = 10.dp)) {
+                    AttachmentStrip(
+                        items = pending.map { com.aura.launcher.ai.AttachedNote(it.name, it.thumb, it.file, it.mime, it.data?.size ?: it.text?.length) },
+                        onView = onView, onOpenFile = onOpenFile, onRemove = onRemoveAttachment, photoSize = 84.dp,
+                    )
+                }
             }
             if (typing && !notReady) {
                 TypeBar(
@@ -222,6 +239,9 @@ fun AssistScreen(
                     },
                 )
             }
+        }
+        viewer?.let { (items, start) ->
+            MediaViewer(items, start, onOpenPage = { onOpen(it) }, onClose = { viewer = null })
         }
     }
 }
@@ -451,6 +471,8 @@ private fun AnswerCard(
     onSetup: () -> Unit,
     onConfirm: (Boolean) -> Unit,
     onUndoMemory: (Int, Int) -> Unit = { _, _ -> },
+    onView: (List<Viewable>, Int) -> Unit = { _, _ -> },
+    onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
     modifier: Modifier,
 ) {
     val colors = Aura.colors
@@ -495,7 +517,12 @@ private fun AnswerCard(
                 androidx.compose.foundation.text.selection.SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
                         state.turns.forEachIndexed { i, turn ->
-                            TurnView(turn, working = if (i == state.turns.lastIndex) state.working else null, onOpen = onOpen, onUndoMemory = { j -> onUndoMemory(i, j) })
+                            key(turn.id) {
+                                TurnView(
+                                    turn, working = if (i == state.turns.lastIndex) state.working else null, fresh = i == state.turns.lastIndex && !turn.done,
+                                    onOpen = onOpen, onView = onView, onOpenFile = onOpenFile, onUndoMemory = { j -> onUndoMemory(i, j) },
+                                )
+                            }
                         }
                     }
                 }
@@ -508,30 +535,43 @@ private fun AnswerCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TurnView(turn: Turn, working: Working?, onOpen: (String) -> Unit, onUndoMemory: (Int) -> Unit = {}) {
+private fun TurnView(
+    turn: Turn,
+    working: Working?,
+    fresh: Boolean = false,
+    onOpen: (String) -> Unit,
+    onView: (List<Viewable>, Int) -> Unit = { _, _ -> },
+    onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
+    onUndoMemory: (Int) -> Unit = {},
+) {
     val colors = Aura.colors
-    Column {
-        if (turn.question.isNotBlank()) Text(
-            turn.question,
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 27.sp),
-            color = colors.ink,
-        )
+    Column(Modifier.fillMaxWidth()) {
+        // The person's side, on the right like a message: what they attached, then what they asked.
         if (turn.attached.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                turn.attached.forEach { a ->
-                    if (a.thumb != null) PhotoThumb(a.thumb, size = 64.dp)
-                    else FileChip(a.name, null, null)
-                }
+            Box(Modifier.appear(fresh)) {
+                AttachmentStrip(turn.attached, onView = onView, onOpenFile = onOpenFile, alignEnd = true)
             }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (turn.question.isNotBlank()) Box(Modifier.fillMaxWidth().appear(fresh), contentAlignment = Alignment.CenterEnd) {
+            Text(
+                turn.question,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
+                color = colors.ink,
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp))
+                    .background(colors.paperDeep)
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+            )
         }
         if (turn.steps.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            StepsPill(turn.steps, active = working != null)
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.appear(fresh)) { StepsPill(turn.steps, active = working != null) }
         }
         if (turn.images.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
-            Images(turn.images, onOpen)
+            Images(turn.images, onView)
         }
         val answer = Markdown.clean(turn.answer).trim()
         if (answer.isNotEmpty()) {
@@ -547,7 +587,9 @@ private fun TurnView(turn: Turn, working: Working?, onOpen: (String) -> Unit, on
         }
         if (turn.memories.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            turn.memories.forEachIndexed { j, m -> MemoryLine(m) { onUndoMemory(j) } }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                turn.memories.forEachIndexed { j, m -> MemoryLine(m, fresh = fresh) { onUndoMemory(j) } }
+            }
         }
         if (turn.sources.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
@@ -580,156 +622,6 @@ private fun AttachButton(tint: Color, onPick: (AttachKind) -> Unit) {
     }
 }
 
-/** Photos and files waiting to go with the next question. */
-@Composable
-private fun PendingRow(pending: List<com.aura.launcher.ai.Attachment>, onRemove: (Int) -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 4.dp),
-    ) {
-        pending.forEachIndexed { i, a ->
-            if (a.thumb != null) PhotoThumb(a.thumb, onRemove = { onRemove(i) })
-            else FileChip(a.name, a.mime, a.data?.size, onRemove = { onRemove(i) })
-        }
-    }
-}
-
-/** A photo going (or gone) with a question. */
-@Composable
-private fun PhotoThumb(thumb: String, size: androidx.compose.ui.unit.Dp = 56.dp, onRemove: (() -> Unit)? = null) {
-    val colors = Aura.colors
-    Box(Modifier.size(size)) {
-        NetImage(
-            thumb,
-            Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).border(1.dp, colors.hairline, RoundedCornerShape(16.dp)),
-        )
-        if (onRemove != null) Box(
-            Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onRemove),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.Close, stringResource(R.string.assist_remove), tint = Color.White, modifier = Modifier.size(13.dp)) }
-    }
-}
-
-/** A file going (or gone) with a question: its kind, its name, how big. */
-@Composable
-private fun FileChip(name: String, mime: String?, bytes: Int?, onRemove: (() -> Unit)? = null) {
-    val colors = Aura.colors
-    val ext = name.substringAfterLast('.', "").uppercase().take(4)
-    val icon = when {
-        mime == "application/pdf" || ext == "PDF" -> Icons.Rounded.PictureAsPdf
-        mime?.startsWith("text/") == true || ext in setOf("TXT", "MD", "CSV", "DOC", "DOCX") -> Icons.Rounded.Description
-        else -> Icons.Rounded.InsertDriveFile
-    }
-    val detail = listOfNotNull(
-        ext.ifBlank { null },
-        bytes?.let { if (it >= 1_000_000) "%.1f MB".format(it / 1_000_000.0) else "${maxOf(1, it / 1000)} KB" },
-    ).joinToString(" · ")
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .height(56.dp)
-            .widthIn(max = 220.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
-            .padding(start = 8.dp, end = if (onRemove != null) 4.dp else 14.dp),
-    ) {
-        Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.paperDeep),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = colors.inkMuted, modifier = Modifier.size(22.dp)) }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f, fill = false)) {
-            Text(name, style = MaterialTheme.typography.labelLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.labelSmall, color = colors.inkFaint, maxLines = 1)
-        }
-        if (onRemove != null) Box(
-            Modifier.padding(start = 4.dp).size(32.dp).clip(CircleShape).clickable(onClick = onRemove),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.Close, stringResource(R.string.assist_remove), tint = colors.inkMuted, modifier = Modifier.size(18.dp)) }
-    }
-}
-
-/**
- * Every action of a question in one pill: the current one slides in over the
- * last, a count says how many there were, a tap lists them all.
- */
-@Composable
-private fun StepsPill(steps: List<String>, active: Boolean) {
-    val colors = Aura.colors
-    var open by remember { mutableStateOf(false) }
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.paperDeep)
-                .clickable(enabled = steps.size > 1) { open = !open }
-                .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 500f))
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-        ) {
-            androidx.compose.animation.Crossfade(active, label = "state") { busy ->
-                if (busy) Breathing(color = colors.inkMuted, modifier = Modifier.width(18.dp).height(12.dp))
-                else Icon(Icons.Rounded.Check, null, tint = colors.inkMuted, modifier = Modifier.size(14.dp))
-            }
-            Spacer(Modifier.width(8.dp))
-            androidx.compose.animation.AnimatedContent(
-                targetState = steps.last(),
-                transitionSpec = {
-                    (slideInVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeIn(tween(180))) togetherWith
-                        (slideOutVertically(tween(180)) { -it } + fadeOut(tween(120)))
-                },
-                label = "step",
-            ) { step -> Text(step, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (steps.size > 1) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    steps.size.toString(),
-                    style = MaterialTheme.typography.labelSmall, color = colors.paper,
-                    modifier = Modifier.clip(CircleShape).background(colors.inkMuted).padding(horizontal = 6.dp, vertical = 1.dp),
-                )
-            }
-        }
-        AnimatedVisibility(open, enter = fadeIn() + androidx.compose.animation.expandVertically(), exit = fadeOut() + androidx.compose.animation.shrinkVertically()) {
-            Column(Modifier.padding(start = 12.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                steps.forEach { Text("✓ $it", style = MaterialTheme.typography.labelMedium, color = colors.inkMuted) }
-            }
-        }
-    }
-}
-
-/** "Lembrei: Ana — mora em Campinas · Desfazer" */
-@Composable
-private fun MemoryLine(note: com.aura.launcher.ai.MemoryNote, onUndo: () -> Unit) {
-    val colors = Aura.colors
-    val label = when (note.kind) {
-        com.aura.launcher.ai.MemoryNote.Kind.SAVED -> stringResource(R.string.assist_mem_saved, note.about, note.text)
-        com.aura.launcher.ai.MemoryNote.Kind.SECRET -> stringResource(R.string.assist_mem_secret, note.text, note.about)
-        com.aura.launcher.ai.MemoryNote.Kind.FORGOT -> stringResource(R.string.assist_mem_forgot, listOf(note.about, note.text).filter { it.isNotBlank() }.joinToString(" — "))
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-        Icon(Icons.Rounded.Psychology, null, tint = colors.inkFaint, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium.copy(textDecoration = if (note.undone) androidx.compose.ui.text.style.TextDecoration.LineThrough else null),
-            color = colors.inkMuted,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (note.kind != com.aura.launcher.ai.MemoryNote.Kind.FORGOT && !note.undone) {
-            Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(R.string.assist_mem_undo),
-                style = MaterialTheme.typography.labelMedium.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                color = colors.ink,
-                modifier = Modifier.clickable(onClick = onUndo).padding(4.dp),
-            )
-        }
-    }
-}
-
 /**
  * The answer as it streams, let out at an even pace: chunks that arrive in
  * bursts read as smooth writing, and the text catches up fast when far behind.
@@ -750,19 +642,20 @@ private fun smooth(text: String, live: Boolean): String {
 }
 
 @Composable
-private fun Images(images: List<WebImage>, onOpen: (String) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(images, key = { it.full }) { image ->
-            // A picture a tool sent (a QR code) has no page and must be seen whole.
-            val inline = image.page.isBlank()
-            NetImage(
-                image.thumb,
-                Modifier
-                    .height(if (inline) 220.dp else 112.dp)
-                    .width(if (inline) 220.dp else if (images.size == 1) 260.dp else 150.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .then(if (inline) Modifier else Modifier.clickable { onOpen(image.page) }),
-            )
+private fun Images(images: List<WebImage>, onView: (List<Viewable>, Int) -> Unit) {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val all = images.map { Viewable(it.full, it.page.takeIf { p -> p.startsWith("http") }) }
+    LazyRow(
+        state = state,
+        flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(state),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        itemsIndexed(images, key = { _, it -> it.full }) { i, image ->
+            // One picture fills the width; several slide by.
+            val single = images.size == 1
+            Box(Modifier.animateItem().appear(true, delayMs = 50 * i)) {
+                PhotoThumb(image.thumb, size = if (single) 220.dp else 150.dp, onClick = { onView(all, i) })
+            }
         }
     }
 }

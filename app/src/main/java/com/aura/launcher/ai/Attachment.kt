@@ -18,7 +18,11 @@ class Attachment(
     val text: String? = null,
     /** A small picture for the card (a data: URI), for photos and the screen. */
     val thumb: String? = null,
+    /** A copy in the app's cache, to open it again from the card. */
+    val file: String? = null,
 ) {
+    fun withFile(path: String) = Attachment(name, mime, data, text, thumb, path)
+
     val isImage: Boolean get() = mime.startsWith("image/") && data != null
     val isPdf: Boolean get() = mime == "application/pdf" && data != null
 

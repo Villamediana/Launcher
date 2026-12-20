@@ -25,9 +25,9 @@ import java.util.concurrent.TimeUnit
 
 /** A picture from the web, small, kept for the session. Grey on Papel, like every photo there. */
 @Composable
-fun NetImage(url: String, modifier: Modifier = Modifier) {
-    var image by remember(url) { mutableStateOf(Images.cached(url)) }
-    LaunchedEffect(url) { if (image == null) image = Images.load(url) }
+fun NetImage(url: String, modifier: Modifier = Modifier, fit: Boolean = false, maxSide: Int = 640) {
+    var image by remember(url, maxSide) { mutableStateOf(Images.cached(url, maxSide)) }
+    LaunchedEffect(url, maxSide) { if (image == null) image = Images.load(url, maxSide) }
     val colors = Aura.colors
     val shown = image
     if (shown == null) {
@@ -36,7 +36,7 @@ fun NetImage(url: String, modifier: Modifier = Modifier) {
         Image(
             bitmap = shown,
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
             colorFilter = if (colors.eInk) PaperGrayscale else null,
             modifier = modifier,
         )
@@ -50,15 +50,17 @@ internal object Images {
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
-    fun cached(url: String): ImageBitmap? = cache.get(url)
+    fun cached(url: String, maxSide: Int = 640): ImageBitmap? = cache.get("$maxSide|$url")
 
     suspend fun load(url: String, maxSide: Int = 640): ImageBitmap? = withContext(Dispatchers.IO) {
         runCatching {
             // A picture a tool sent inline (a QR code): no network.
             val bytes = if (url.startsWith("data:")) android.util.Base64.decode(url.substringAfter(","), android.util.Base64.DEFAULT)
+            // A photo the person attached, kept in the app's cache.
+            else if (url.startsWith("/")) java.io.File(url).takeIf { it.length() in 1..25_000_000 }?.readBytes() ?: return@runCatching null
             else http.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Android) Launcher").build())
                 .execute().use { if (it.isSuccessful) it.body?.bytes() else null } ?: return@runCatching null
-            if (bytes.size > 8_000_000) return@runCatching null
+            if (bytes.size > 25_000_000) return@runCatching null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1
@@ -66,6 +68,6 @@ internal object Images {
             while (bounds.outWidth / (sample * 2) >= maxSide || bounds.outHeight / (sample * 2) >= maxSide) sample *= 2
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
                 ?.asImageBitmap()
-        }.getOrNull()?.also { cache.put(url, it) }
+        }.getOrNull()?.also { cache.put("$maxSide|$url", it) }
     }
 }

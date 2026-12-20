@@ -80,7 +80,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
         uris.take(6).forEach { uri ->
             lifecycleScope.launch {
                 runCatching { Attachments.load(this@AssistActivity, uri) }
-                    .onSuccess { if (pending.size < 8) pending += it }
+                    .onSuccess { a -> if (pending.size < 8) pending += kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Attachments.keep(this@AssistActivity, a) } }
                     .onFailure { android.widget.Toast.makeText(this@AssistActivity, it.message ?: "?", android.widget.Toast.LENGTH_SHORT).show() }
             }
         }
@@ -94,6 +94,17 @@ class AssistActivity : ComponentActivity(), AssistHost {
             AttachKind.PHOTOS -> runCatching { pickPhotos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             AttachKind.FILES -> runCatching { pickFiles.launch(arrayOf("*/*")) }
         }
+    }
+
+    /** An attached file, in the app made for it (a PDF in the reader). */
+    private fun openFile(a: com.aura.launcher.ai.AttachedNote) {
+        val path = a.file ?: return
+        runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", java.io.File(path))
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, a.mime.ifBlank { contentResolver.getType(uri) ?: "*/*" })
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(Intent.createChooser(view, a.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { android.widget.Toast.makeText(this, it.message ?: "?", android.widget.Toast.LENGTH_SHORT).show() }
     }
 
     private fun send(text: String) {
@@ -159,11 +170,14 @@ class AssistActivity : ComponentActivity(), AssistHost {
                         onAttach = ::onAttach,
                         onRemoveAttachment = { i -> if (i in pending.indices) pending.removeAt(i) },
                         onUndoMemory = assistant::undoMemory,
+                        onOpenFile = ::openFile,
                     )
                     if (camera) CameraSheet(
                         onShot = { b ->
                             lifecycleScope.launch {
-                                val a = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Attachments.fromBitmap("foto.jpg", b) }
+                                val a = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                    Attachments.keep(this@AssistActivity, Attachments.fromBitmap("foto.jpg", b))
+                                }
                                 if (pending.size < 8) pending += a
                                 camera = false
                             }

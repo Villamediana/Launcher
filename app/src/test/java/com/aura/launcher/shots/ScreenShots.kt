@@ -256,6 +256,10 @@ class ScreenShots {
         "40_assistente_anexos",
         com.aura.launcher.ai.AssistState(turns = listOf(com.aura.launcher.ai.Turn(
             question = "Coloca na agenda a reunião desse print e me lembra 1h antes",
+            attached = listOf(
+                com.aura.launcher.ai.AttachedNote("print.jpg", SHOT),
+                com.aura.launcher.ai.AttachedNote("convite.pdf", null, mime = "application/pdf", size = 482_000),
+            ),
             steps = listOf("Olhando a tela", "Evento: Reunião com a Vértis", "Lembrete 22/12/26 13:00"),
             answer = "Coloquei **Reunião com a Vértis** amanhã às 14h e te lembro às 13h.",
             done = true,
@@ -266,4 +270,15 @@ class ScreenShots {
             com.aura.launcher.ai.Attachment("notas.txt", "text/plain", ByteArray(3_000), text = "x"),
         ),
     )
+
+    private val SHOT: String by lazy {
+        val b = android.graphics.Bitmap.createBitmap(120, 120, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(b).apply {
+            drawColor(android.graphics.Color.rgb(96, 110, 128))
+            drawCircle(60f, 50f, 26f, android.graphics.Paint().apply { color = android.graphics.Color.rgb(230, 200, 150) })
+        }
+        val out = java.io.ByteArrayOutputStream()
+        b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray())
+    }
 }
