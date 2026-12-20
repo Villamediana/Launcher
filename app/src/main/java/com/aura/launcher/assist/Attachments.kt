@@ -23,17 +23,27 @@ object Attachments {
     private const val THUMB_SIDE = 320
     private const val MAX_TEXT = 60_000
     private const val MAX_FILE = 20_000_000
+    /** A PDF goes whole (base64) with every request of its question. */
+    private const val MAX_PDF = 10_000_000
     private val TEXT_EXT = setOf("txt", "md", "csv", "tsv", "json", "xml", "html", "htm", "log", "kt", "java", "js", "ts", "py", "sh", "yml", "yaml", "ini", "srt", "vtt")
 
-    suspend fun load(context: Context, uri: Uri): Attachment = withContext(Dispatchers.IO) {
+    suspend fun load(context: Context, uri: Uri, maxBytes: Int = MAX_FILE): Attachment = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
-        val name = runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
+        val (shownName, size) = runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) to (if (c.isNull(1)) null else c.getLong(1)) else null
             }
-        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
+        }.getOrNull() ?: (null to null)
+        val name = shownName ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
         val ext = name.substringAfterLast('.', "").lowercase()
         val mime = resolver.getType(uri) ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+        val readable = mime.startsWith("image/") || mime == "application/pdf" || mime.startsWith("text/") || ext in TEXT_EXT ||
+            mime.endsWith("json") || mime.endsWith("xml") || ext == "docx"
+        // What the model cannot read goes by name only: no need to load it.
+        if (!readable) return@withContext Attachment(name, mime, text = null, size = size?.toInt())
+        val cap = minOf(maxBytes, if (mime == "application/pdf") MAX_PDF else MAX_FILE)
+        if (cap <= 0) throw IllegalArgumentException("$name: já tem anexo demais nesta pergunta")
+        if (size != null && size > cap) throw IllegalArgumentException("$name: grande demais (máx. ${cap / 1_000_000} MB)")
         val bytes = resolver.openInputStream(uri)?.use { input ->
             val out = ByteArrayOutputStream()
             val buf = ByteArray(64 * 1024)
@@ -42,7 +52,7 @@ object Attachments {
                 val n = input.read(buf)
                 if (n < 0) break
                 total += n
-                if (total > MAX_FILE) throw IllegalArgumentException("$name: arquivo grande demais (máx. 20 MB)")
+                if (total > cap) throw IllegalArgumentException("$name: grande demais (máx. ${cap / 1_000_000} MB)")
                 out.write(buf, 0, n)
             }
             out.toByteArray()
@@ -53,7 +63,7 @@ object Attachments {
             mime.startsWith("text/") || ext in TEXT_EXT || mime.endsWith("json") || mime.endsWith("xml") ->
                 Attachment(name, mime, text = String(bytes, Charsets.UTF_8).let { if (it.length > MAX_TEXT) it.take(MAX_TEXT) + "\n[…cut]" else it })
             ext == "docx" -> Attachment(name, mime, text = docxText(bytes).let { if (it.length > MAX_TEXT) it.take(MAX_TEXT) + "\n[…cut]" else it })
-            else -> Attachment(name, mime, bytes)
+            else -> Attachment(name, mime, bytes, size = bytes.size)
         }
     }
 
@@ -62,7 +72,7 @@ object Attachments {
      * a day are swept on the way.
      */
     fun keep(context: Context, a: Attachment): Attachment {
-        if (a.file != null) return a
+        if (a.file != null || (a.data == null && a.text == null)) return a
         val dir = java.io.File(context.cacheDir, "anexos").apply { mkdirs() }
         dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86_400_000L }?.forEach { it.delete() }
         val safe = a.name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(80).ifBlank { "anexo" }

@@ -23,6 +23,7 @@ import com.aura.launcher.ai.AssistNotice
 import com.aura.launcher.ai.Attachment
 import com.aura.launcher.assist.AttachKind
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import com.aura.launcher.ui.WithAppLanguage
 import com.aura.launcher.ui.defaultLanguageFor
 import com.aura.launcher.ui.theme.AuraTheme
@@ -53,34 +54,49 @@ class AssistActivity : ComponentActivity(), AssistHost {
     }
 
     private var permitted: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+    private val permitLock = kotlinx.coroutines.sync.Mutex()
     private val askPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        picking = false
         permitted?.complete(granted)
     }
 
-    /** Asked on the card, once; the function waits for the answer. */
-    override suspend fun permit(permission: String): Boolean {
-        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return true
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+    /**
+     * Another screen of ours is in front for a moment (a picker, a permission
+     * dialog): the card must not take that for "closed".
+     */
+    private var picking = false
+
+    /** Asked on the card, one at a time; the function waits for the answer. */
+    override suspend fun permit(permission: String): Boolean = permitLock.withLock {
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return@withLock true
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
             if (isFinishing) return@withContext false
             val d = kotlinx.coroutines.CompletableDeferred<Boolean>()
-            permitted?.complete(false)
             permitted = d
-            runCatching { askPermission.launch(permission) }.onFailure { d.complete(false) }
-            d.await()
+            picking = true
+            runCatching { askPermission.launch(permission) }.onFailure { picking = false; d.complete(false) }
+            d.await().also { permitted = null }
         }
     }
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        picking = false
         if (granted) camera = true
     }
-    private val pickPhotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris -> attach(uris) }
-    private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> attach(uris) }
+    private val pickPhotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris -> picking = false; attach(uris) }
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> picking = false; attach(uris) }
 
+    /** One after the other (a few big files at once would not fit in memory), within [MAX_PENDING_BYTES]. */
     private fun attach(uris: List<Uri>) {
-        uris.take(6).forEach { uri ->
-            lifecycleScope.launch {
-                runCatching { Attachments.load(this@AssistActivity, uri) }
-                    .onSuccess { a -> if (pending.size < 8) pending += kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Attachments.keep(this@AssistActivity, a) } }
+        if (uris.isEmpty()) return
+        lifecycleScope.launch {
+            for (uri in uris.take(6)) {
+                if (pending.size >= 8) break
+                runCatching {
+                    val room = MAX_PENDING_BYTES - pending.sumOf { it.data?.size ?: 0 }
+                    val a = Attachments.load(this@AssistActivity, uri, maxBytes = room)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Attachments.keep(this@AssistActivity, a) }
+                }.onSuccess { pending += it }
                     .onFailure { android.widget.Toast.makeText(this@AssistActivity, it.message ?: "?", android.widget.Toast.LENGTH_SHORT).show() }
             }
         }
@@ -90,9 +106,10 @@ class AssistActivity : ComponentActivity(), AssistHost {
         when (kind) {
             AttachKind.CAMERA ->
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera = true
-                else askCamera.launch(Manifest.permission.CAMERA)
-            AttachKind.PHOTOS -> runCatching { pickPhotos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            AttachKind.FILES -> runCatching { pickFiles.launch(arrayOf("*/*")) }
+                else { picking = true; askCamera.launch(Manifest.permission.CAMERA) }
+            AttachKind.PHOTOS -> runCatching { picking = true; pickPhotos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                .onFailure { picking = false }
+            AttachKind.FILES -> runCatching { picking = true; pickFiles.launch(arrayOf("*/*")) }.onFailure { picking = false }
         }
     }
 
@@ -128,7 +145,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (!intent.getBooleanExtra(EXTRA_VIA_SESSION, false)) ScreenGrab.clear()
         assistant = app.assistant
-        assistant.opened()
+        assistant.opened(keep = intent.getBooleanExtra(EXTRA_SHOW, false))
         assistant.screen = this
         AssistNotice.clear(this)
         val language = app.currentSettings.value.language ?: defaultLanguageFor(this)
@@ -244,16 +261,24 @@ class AssistActivity : ComponentActivity(), AssistHost {
 
     override fun onStart() {
         super.onStart()
+        // Back from a picker the person left with the home button: nothing will come.
+        picking = false
         assistant.screen = this
     }
 
     override fun onStop() {
         super.onStop()
+        voice.stop()
+        // A picker or a permission dialog of ours in front: the card is still open underneath.
+        if (picking) return
         // Gone from the screen: nothing keeps listening. A question that is
         // still going goes on without the card and ends in a notification.
-        voice.stop()
         permitted?.complete(false)
-        if (assistant.screen === this) assistant.screen = null
+        if (assistant.screen === this) {
+            assistant.screen = null
+            // A yes/no nobody can answer now is a no.
+            assistant.confirm(false)
+        }
         if (!isChangingConfigurations) {
             finish()
             AuraSession.end()
@@ -271,6 +296,8 @@ class AssistActivity : ComponentActivity(), AssistHost {
         const val EXTRA_SHOW = "show"
         /** Opened by the digital-assistant session (the screen behind may have been shared). */
         const val EXTRA_VIA_SESSION = "via_session"
+        /** All that waits to go with one question, together. */
+        private const val MAX_PENDING_BYTES = 25_000_000
     }
 
     override fun finish() {

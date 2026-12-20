@@ -265,9 +265,14 @@ class ScreenShots {
             done = true,
         ))),
         com.aura.launcher.assist.Ear(),
+    )
+    @Test fun assist_pending() = assist(
+        "41_assistente_anexando",
+        com.aura.launcher.ai.AssistState(),
+        com.aura.launcher.assist.Ear(),
         pending = listOf(
+            com.aura.launcher.ai.Attachment("print.jpg", "image/jpeg", byteArrayOf(1), thumb = SHOT),
             com.aura.launcher.ai.Attachment("Contrato de locação 2026.pdf", "application/pdf", ByteArray(1_240_000)),
-            com.aura.launcher.ai.Attachment("notas.txt", "text/plain", ByteArray(3_000), text = "x"),
         ),
     )
 

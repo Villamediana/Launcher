@@ -124,8 +124,9 @@ fun AttachmentStrip(
     onView: (List<Viewable>, Int) -> Unit,
     onOpenFile: (AttachedNote) -> Unit,
     onRemove: ((Int) -> Unit)? = null,
-    alignEnd: Boolean = false,
-    photoSize: Dp = 112.dp,
+    align: Alignment.Horizontal = Alignment.Start,
+    /** Photos and files share one height, so a row of them reads as one thing. */
+    tile: Dp = 72.dp,
 ) {
     val photos = items.filter { it.thumb != null }
     val viewables = photos.map { Viewable(it.file ?: it.thumb!!) }
@@ -133,7 +134,7 @@ fun AttachmentStrip(
     LazyRow(
         state = state,
         flingBehavior = rememberSnapFlingBehavior(state),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, if (alignEnd) Alignment.End else Alignment.Start),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, align),
         verticalAlignment = Alignment.CenterVertically,
         contentPadding = PaddingValues(horizontal = 2.dp),
         modifier = Modifier.fillMaxWidth(),
@@ -141,11 +142,11 @@ fun AttachmentStrip(
         itemsIndexed(items, key = { i, a -> "$i/${a.name}/${a.file}" }) { i, a ->
             Box(Modifier.animateItem().appear(enabled = onRemove != null)) {
                 if (a.thumb != null) PhotoThumb(
-                    a.thumb, photoSize,
+                    a.thumb, tile,
                     onClick = { onView(viewables, photos.indexOf(a).coerceAtLeast(0)) },
                     onRemove = onRemove?.let { r -> { r(i) } },
                 )
-                else FileChip(a, onClick = { onOpenFile(a) }, onRemove = onRemove?.let { r -> { r(i) } })
+                else FileChip(a, height = tile, onClick = { onOpenFile(a) }, onRemove = onRemove?.let { r -> { r(i) } })
             }
         }
     }
@@ -160,12 +161,12 @@ fun PhotoThumb(thumb: String, size: Dp, onClick: () -> Unit, onRemove: (() -> Un
         Modifier
             .size(size)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .pointerInput(onClick) {
                 detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { onClick() })
             },
     ) {
-        NetImage(thumb, Modifier.fillMaxSize().border(1.dp, colors.hairline, RoundedCornerShape(20.dp)))
+        NetImage(thumb, Modifier.fillMaxSize().border(1.dp, colors.hairline, RoundedCornerShape(16.dp)))
         if (onRemove != null) Box(
             Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.5f)).clickable(onClick = onRemove),
@@ -176,7 +177,7 @@ fun PhotoThumb(thumb: String, size: Dp, onClick: () -> Unit, onRemove: (() -> Un
 
 /** A file: its kind at a glance, its name, how big. */
 @Composable
-fun FileChip(a: AttachedNote, onClick: () -> Unit, onRemove: (() -> Unit)? = null) {
+fun FileChip(a: AttachedNote, height: Dp = 72.dp, onClick: () -> Unit, onRemove: (() -> Unit)? = null) {
     val colors = Aura.colors
     val ext = a.name.substringAfterLast('.', "").uppercase().take(4)
     val icon = when {
@@ -191,11 +192,11 @@ fun FileChip(a: AttachedNote, onClick: () -> Unit, onRemove: (() -> Unit)? = nul
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .height(60.dp)
-            .widthIn(max = 230.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .height(height)
+            .widthIn(min = height * 2, max = 220.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(colors.surfaceRaised)
-            .border(1.dp, colors.hairline, RoundedCornerShape(18.dp))
+            .border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(start = 8.dp, end = if (onRemove != null) 4.dp else 16.dp),
     ) {

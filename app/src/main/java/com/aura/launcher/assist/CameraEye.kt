@@ -90,10 +90,16 @@ object CameraEye {
 fun CameraSheet(onShot: (Bitmap) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
+    // Back closes the camera, not the whole assistant.
+    androidx.activity.compose.BackHandler(onBack = onClose)
     var front by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
     val controller = remember {
         LifecycleCameraController(context).apply { setEnabledUseCases(LifecycleCameraController.IMAGE_CAPTURE) }
+    }
+    androidx.compose.runtime.LaunchedEffect(controller) {
+        controller.initializationFuture.addListener({ ready = true }, ContextCompat.getMainExecutor(context))
     }
     DisposableEffect(owner) {
         controller.bindToLifecycle(owner)
@@ -118,9 +124,9 @@ fun CameraSheet(onShot: (Bitmap) -> Unit, onClose: () -> Unit) {
             Box(
                 Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(8.dp).clip(CircleShape)
                     .background(if (busy) Color.White.copy(alpha = 0.5f) else Color.White)
-                    .clickable(enabled = !busy) {
+                    .clickable(enabled = ready && !busy) {
                         busy = true
-                        controller.takePicture(ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageCapturedCallback() {
+                        runCatching { controller.takePicture(ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageCapturedCallback() {
                             override fun onCaptureSuccess(image: ImageProxy) {
                                 val b = runCatching { CameraEye.upright(image) }.getOrNull()
                                 image.close()
@@ -128,7 +134,7 @@ fun CameraSheet(onShot: (Bitmap) -> Unit, onClose: () -> Unit) {
                                 if (b != null) onShot(b)
                             }
                             override fun onError(exception: ImageCaptureException) { busy = false }
-                        })
+                        }) }.onFailure { busy = false }
                     },
             )
             Box(

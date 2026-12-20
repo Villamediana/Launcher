@@ -130,6 +130,26 @@ class MemoryGraph(
         }
     }
 
+    /** The thing as it is now, to put back exactly (undo); null when it does not exist yet. */
+    @Synchronized
+    fun snapshot(about: String): MemNode? = find(_graph.value, about)
+
+    /**
+     * Puts [about] back as it was in [before] (a snapshot taken before a save
+     * or a forget): only that change goes, nothing else the person had.
+     */
+    @Synchronized
+    fun restore(about: String, before: MemNode?): Boolean {
+        val g = _graph.value
+        val now = find(g, about) ?: before?.let { b -> g.nodes.firstOrNull { it.id == b.id } }
+        return when {
+            before == null && now == null -> false
+            before == null -> { delete(now!!.id); true }
+            g.nodes.any { it.id == before.id } -> { write(g.replace(before)); true }
+            else -> { write(g.copy(nodes = g.nodes + before)); true }
+        }
+    }
+
     @Synchronized
     fun delete(id: String) {
         val g = _graph.value

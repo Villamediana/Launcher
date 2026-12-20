@@ -343,4 +343,5 @@
     <string name="tool_copy">Copiado</string>
     <string name="tool_look">Olhando pela câmera</string>
     <string name="tool_screen">Olhando a tela</string>
+    <string name="assist_done_tap">Sua resposta está pronta — toque para ver</string>
 </resources>

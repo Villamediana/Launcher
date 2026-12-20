@@ -367,4 +367,5 @@
     <string name="tool_copy">Copied</string>
     <string name="tool_look">Looking through the camera</string>
     <string name="tool_screen">Looking at the screen</string>
+    <string name="assist_done_tap">Your answer is ready — tap to see it</string>
 </resources>

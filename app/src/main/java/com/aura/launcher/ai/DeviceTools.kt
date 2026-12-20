@@ -86,9 +86,18 @@ object DeviceTools {
             val at = parseWhen(args.s("at")) ?: args.i("in_minutes")?.let { System.currentTimeMillis() + it * 60_000L }
                 ?: return "error: give at or in_minutes"
             if (at < System.currentTimeMillis() - 60_000) return "error: that time has passed"
-            val notifications = android.os.Build.VERSION.SDK_INT < 33 || host.permit(Manifest.permission.POST_NOTIFICATIONS)
-            val item = Reminders.add(host.context.applicationContext, text, at)
-            return "ok: reminder #${item.id} at ${clock(at)}" + (if (!notifications) " — but notifications are off for the launcher, so it will not show; tell the person" else "")
+            val c = host.context.applicationContext
+            val granted = android.os.Build.VERSION.SDK_INT < 33 || host.permit(Manifest.permission.POST_NOTIFICATIONS)
+            val item = Reminders.add(c, text, at)
+            val channel = if (android.os.Build.VERSION.SDK_INT >= 26) c.getSystemService(android.app.NotificationManager::class.java)?.getNotificationChannel(Reminders.CHANNEL) else null
+            val blocked = !granted || !androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled() ||
+                channel?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+            // Not "ok": the model then says it (an "ok" final action ends without a word).
+            return when {
+                blocked -> "warning: reminder #${item.id} saved for ${clock(at)}, but notifications are off for the launcher so it will not show — tell the person to turn them on"
+                !Reminders.exactAllowed(c) -> "warning: reminder #${item.id} saved for ${clock(at)}, but exact alarms are off, so it may come some minutes late — tell the person (Settings › Apps › Launcher › Alarms & reminders)"
+                else -> "ok: reminder #${item.id} at ${clock(at)}"
+            }
         }
     }
 
@@ -124,8 +133,8 @@ object DeviceTools {
             val start = parseWhen(args.s("start")) ?: return "error: start is not a date"
             val allDay = args.b("all_day") == true
             val end = parseWhen(args.s("end")) ?: (start + if (allDay) 86_400_000L else 3_600_000L)
-            if (!host.permit(Manifest.permission.WRITE_CALENDAR)) {
-                // Without the grant the calendar app opens filled in; the person saves.
+            // Without the grant the calendar app opens filled in; the person saves.
+            suspend fun openFilled(): String {
                 val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
                     .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end)
                     .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, allDay).putExtra(CalendarContract.Events.TITLE, title)
@@ -135,6 +144,12 @@ object DeviceTools {
                         .getOrElse { "error: no calendar app" }
                 }
             }
+            // Finding a calendar reads, adding an event writes: both, or the filled-in form.
+            if (!host.permit(Manifest.permission.WRITE_CALENDAR) || !host.permit(Manifest.permission.READ_CALENDAR)) return openFilled()
+            return runCatching { insert(host, title, start, end, allDay, args) }.getOrElse { if (it is SecurityException) openFilled() else throw it }
+        }
+
+        private suspend fun insert(host: AssistHost, title: String, start: Long, end: Long, allDay: Boolean, args: JsonObject): String {
             return withContext(Dispatchers.IO) {
                 val r = host.context.contentResolver
                 val calendar = r.query(
@@ -332,6 +347,7 @@ object DeviceTools {
         override fun label(args: JsonObject, res: Resources) = res.getString(R.string.tool_screen)
         override suspend fun run(args: JsonObject, host: AssistHost): String {
             val (picture, words) = ScreenGrab.latest()
+            if (picture == null && words == null && ScreenGrab.wasAsked) return "error: the phone did not hand over the screen this time; they can attach a screenshot with the clip button"
             if (picture == null && words == null) return "error: the screen was not shared. To turn it on: Settings › Apps › Default apps › Digital assistant — pick Launcher again, then turn on 'Use screenshot' (and 'Use text from screen'). Until then they can attach a screenshot with the clip button."
             picture?.let { b -> Attachments.fromBitmap("screen", b).let { host.see(listOf(it)) } }
             return "ok: " + (if (picture != null) "screenshot attached below" else "no picture") + (words?.let { "\nText on the screen:\n$it" } ?: "")

@@ -65,7 +65,7 @@ data class Turn(
 data class AttachedNote(val name: String, val thumb: String?, val file: String? = null, val mime: String = "", val size: Int? = null)
 
 /** "Lembrei: Ana — mora em Campinas", with a way to take it back. */
-data class MemoryNote(val kind: Kind, val about: String, val text: String, val undone: Boolean = false) {
+data class MemoryNote(val kind: Kind, val about: String, val text: String, val undone: Boolean = false, val token: Long = 0) {
     enum class Kind { SAVED, SECRET, FORGOT }
 }
 
@@ -204,16 +204,14 @@ class Assistant(
     private val serverNote: () -> String = { AssistToolbox.serverNote(app) },
     /** What the memory has about this question (empty: nothing is sent). */
     private val memoryNote: (String) -> String = { app.memory.context(it) },
-    /** Undoes what [MemoryNote] shows (forget what was saved, save what was forgotten). */
-    private val memoryUndo: (MemoryNote) -> Unit = { n ->
-        when (n.kind) {
-            MemoryNote.Kind.SAVED -> app.memory.forget(n.about, n.text)
-            MemoryNote.Kind.SECRET -> app.memory.forget(n.about, secret = n.text)
-            MemoryNote.Kind.FORGOT -> Unit
-        }
+    /** The memory of [about] right now, to undo a change exactly. */
+    private val memorySnapshot: (String) -> Any? = { app.memory.snapshot(it) },
+    /** Puts [about] back as the snapshot had it; true when something changed. */
+    private val memoryUndo: (String, Any?) -> Boolean = { about, before ->
+        app.memory.restore(about, before as? com.aura.launcher.ai.memory.MemNode)
     },
-    /** A question finished while the card was closed: tell the person. */
-    private val notifyDone: (Turn) -> Unit = { AssistNotice.done(app, it) },
+    /** A question finished while the card was closed: tell the person (true: a secret was in play — no text). */
+    private val notifyDone: (Turn, Boolean) -> Unit = { t, secret -> AssistNotice.done(app, t, secret) },
 ) {
 
     private val _state = MutableStateFlow(AssistState())
@@ -241,10 +239,19 @@ class Assistant(
 
     private var lastAsked = 0L
 
-    /** The card opened: after a long pause it starts clean (the model has forgotten too). */
-    fun opened() {
+    /**
+     * The card opened: after a long pause it starts clean (the model has
+     * forgotten too) — unless it opened to show an answer ([keep]).
+     */
+    fun opened(keep: Boolean = false) {
+        warmed = false
+        if (keep) return
         if (_state.value.working == null && System.currentTimeMillis() - lastAsked > Conversation.KEEP_MS) _state.value = AssistState()
     }
+
+    /** What a memory change looked like before, by [MemoryNote.token]. */
+    private val snapshots = java.util.concurrent.ConcurrentHashMap<Long, Pair<String, Any?>>()
+    private val tokens = java.util.concurrent.atomic.AtomicLong()
 
     val working: Boolean get() = _state.value.working != null
 
@@ -254,7 +261,7 @@ class Assistant(
         host?.let { screen = it }
         job?.cancel()
         lastAsked = System.currentTimeMillis()
-        val attached = attachments.map { AttachedNote(it.name, it.thumb, it.file, it.mime, it.data?.size ?: it.text?.length) }
+        val attached = attachments.map { AttachedNote(it.name, it.thumb, it.file, it.mime, it.data?.size ?: it.size ?: it.text?.length) }
         // The screen keeps the last [MAX_SHOWN] questions; the model only the last [MAX_EXCHANGES].
         _state.update { it.copy(turns = (it.turns + Turn(q, attached = attached)).takeLast(MAX_SHOWN), working = Working.THINKING) }
         job = scope.launch {
@@ -272,8 +279,13 @@ class Assistant(
                 // it is done, so a quick next question already has it.
                 // A secret read in this question is not kept for the next one, wherever it went.
                 conversation.add(compact(items, _state.value.turns.lastOrNull()).map { redact(it, released) }, keep = MAX_EXCHANGES)
-                // Finished with the card closed (and not cut short by a new question): a notification.
-                if (screen == null && coroutineContext[Job]?.isCancelled != true) _state.value.turns.lastOrNull()?.let { runCatching { notifyDone(it.copy(done = true)) } }
+                // The pause before the card starts clean counts from the answer.
+                lastAsked = System.currentTimeMillis()
+                // Finished with the card closed (and not cut short by a new question): a notification —
+                // without the text when a secret was read or given, so it never reaches the lock screen.
+                if (screen == null && coroutineContext[Job]?.isCancelled != true) _state.value.turns.lastOrNull()?.let { t ->
+                    runCatching { notifyDone(if (released.isEmpty()) t.copy(done = true) else t.copy(done = true, question = "", answer = "", error = null, steps = emptyList()), released.isNotEmpty()) }
+                }
                 _state.update { it.copy(working = null) }
                 edit { it.copy(done = true) }
             }
@@ -293,6 +305,8 @@ class Assistant(
     }
 
     private suspend fun ask(question: String): Boolean {
+        // Nobody to answer with the card closed: no.
+        if (screen == null) return false
         val d = kotlinx.coroutines.CompletableDeferred<Boolean>()
         answer = d
         _state.update { it.copy(confirm = question) }
@@ -305,8 +319,10 @@ class Assistant(
     /** Takes back what the memory note shows. */
     fun undoMemory(turn: Int, index: Int) {
         val note = _state.value.turns.getOrNull(turn)?.memories?.getOrNull(index) ?: return
-        if (note.undone || note.kind == MemoryNote.Kind.FORGOT) return
-        runCatching { memoryUndo(note) }
+        if (note.undone) return
+        val (about, before) = snapshots[note.token] ?: return
+        if (runCatching { memoryUndo(about, before) }.getOrDefault(false) != true) return
+        snapshots.remove(note.token)
         _state.update { s ->
             s.copy(turns = s.turns.mapIndexed { i, t -> if (i != turn) t else t.copy(memories = t.memories.mapIndexed { j, m -> if (j == index) m.copy(undone = true) else m }) })
         }
@@ -460,10 +476,18 @@ class Assistant(
                         allFinal = false
                         "error: the person did not allow this while a secret is in play; do not try again"
                     } else {
+                        val about = (args["about"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        val before = if (name in MEMORY_WRITES && about != null) runCatching { memorySnapshot(about) }.getOrNull() else null
                         runCatching { tool.run(args, shown) }.getOrElse { if (it is CancellationException) throw it; "error: ${it.message}" }
                             .also { if (!it.startsWith("ok") && !tool.quiet) allFinal = false }
                             .also { if (tool.revealsSecret && it.startsWith("ok: ")) released += it.removePrefix("ok: ") }
-                            .also { out -> memoryNoteOf(name, args, out)?.let { n -> edit { t -> t.copy(memories = t.memories + n) } } }
+                            .also { out ->
+                                memoryNoteOf(name, args, out)?.let { n ->
+                                    val token = tokens.incrementAndGet()
+                                    if (about != null) snapshots[token] = about to before
+                                    edit { t -> t.copy(memories = t.memories + n.copy(token = token)) }
+                                }
+                            }
                     }
                 }
                 turn += Foundry.callOutput(call.str("call_id").orEmpty(), output)
@@ -523,6 +547,7 @@ class Assistant(
         /** Exchanges remembered for the next question. */
         private const val MAX_EXCHANGES = 3
         private const val MAX_SHOWN = 10
+        private val MEMORY_WRITES = setOf("memory_save", "memory_save_secret", "memory_forget")
         /** What a function returned, kept for the next question (a read screen can be long). */
         private const val MAX_KEPT_OUTPUT = 1_500
         private const val PLACE_TTL_MS = 20 * 60 * 1000L
@@ -565,7 +590,8 @@ class Assistant(
         /** The question with its pictures and files replaced by a note of what was there. */
         private fun withoutMedia(message: JsonObject): JsonObject {
             val parts = message["content"] as? JsonArray ?: return message
-            if (parts.none { (it as? JsonObject)?.str("type") in setOf("input_image", "input_file") }) return message
+            // A plain question is one text part; anything attached adds parts (text files included).
+            if (parts.size <= 1) return message
             val text = parts.mapNotNull { it as? JsonObject }.joinToString("\n") { p ->
                 when (p.str("type")) {
                     "input_image" -> "[a picture was attached]"

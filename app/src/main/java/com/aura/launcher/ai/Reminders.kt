@@ -116,7 +116,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 Reminders.notify(context, id, intent.getStringExtra("text").orEmpty())
                 Reminders.fired(context, id)
             }
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Reminders.rescheduleAll(context)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" -> Reminders.rescheduleAll(context)
         }
     }
 }

@@ -28,10 +28,13 @@ object ScreenGrab {
     /** A press through the voice service is under way (the screenshot may still be coming). */
     @Volatile var pending = false
         private set
+    /** This card was opened by the voice service (so the screen was asked for). */
+    @Volatile var wasAsked = false
+        private set
 
     /** Opened some other way: nothing from an earlier press may be taken for this screen. */
-    fun clear() { picture = null; words = null; pending = false }
-    fun reset() { picture = null; words = null; at = System.currentTimeMillis(); pending = true }
+    fun clear() { picture = null; words = null; pending = false; wasAsked = false }
+    fun reset() { picture = null; words = null; at = System.currentTimeMillis(); pending = true; wasAsked = true }
     fun put(bitmap: Bitmap?) { picture = bitmap; pending = false }
     fun putText(text: String?) { words = text?.takeIf { it.isNotBlank() } }
 
@@ -81,12 +84,15 @@ class AuraSession(context: Context) : VoiceInteractionSession(context) {
         if (Build.VERSION.SDK_INT >= 29) startAssistantActivity(open)
         else {
             context.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            hide()
+            // Android 8–9: the screenshot only comes to a session still showing; it hides once it has it (or soon anyway).
+            if (!ScreenGrab.pending) hide()
+            else android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ runCatching { hide() } }, 1_200)
         }
     }
 
     override fun onHandleScreenshot(screenshot: Bitmap?) {
         ScreenGrab.put(screenshot?.let { runCatching { it.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() })
+        if (Build.VERSION.SDK_INT < 29) runCatching { hide() }
     }
 
     @Deprecated("Older Android")
@@ -97,6 +103,7 @@ class AuraSession(context: Context) : VoiceInteractionSession(context) {
 
     override fun onHide() {
         super.onHide()
+        if (ScreenGrab.pending) ScreenGrab.put(null)
         if (current === this) current = null
     }
 

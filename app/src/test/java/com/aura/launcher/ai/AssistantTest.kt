@@ -48,8 +48,8 @@ class AssistantTest {
 
     private val conversation = Conversation()
 
-    private val undone = ArrayList<MemoryNote>()
-    private val notified = ArrayList<Turn>()
+    private val undone = ArrayList<Pair<String, Any?>>()
+    private val notified = ArrayList<Pair<Turn, Boolean>>()
 
     private fun assistant(tools: List<AssistTool> = emptyList(), memory: String = "", serverNote: String = "") = Assistant(
         app = app,
@@ -62,8 +62,9 @@ class AssistantTest {
         conversation = conversation,
         serverNote = { serverNote },
         memoryNote = { memory },
-        memoryUndo = { undone += it },
-        notifyDone = { notified += it },
+        memorySnapshot = { "before:$it" },
+        memoryUndo = { about, before -> undone += about to before; true },
+        notifyDone = { t, secret -> notified += t to secret },
     )
 
     private fun waitDone(a: Assistant) = runBlocking {
@@ -389,9 +390,10 @@ class AssistantTest {
         val a = assistant(listOf(save))
         a.ask("a Ana mora em Campinas", host)
         val s = waitDone(a)
-        assertEquals(listOf(MemoryNote(MemoryNote.Kind.SAVED, "Ana", "mora em Campinas")), s.turns.single().memories)
+        assertEquals(listOf(MemoryNote(MemoryNote.Kind.SAVED, "Ana", "mora em Campinas")), s.turns.single().memories.map { it.copy(token = 0) })
         a.undoMemory(0, 0)
-        assertEquals("mora em Campinas", undone.single().text)
+        // Put back exactly as it was before this save, nothing else.
+        assertEquals("Ana" to "before:Ana", undone.single())
         assertTrue(a.state.value.turns.single().memories.single().undone)
     }
 
@@ -401,11 +403,27 @@ class AssistantTest {
         val a = assistant()
         a.ask("faz isso", null)
         waitDone(a)
-        assertEquals("Pronto.", notified.single().answer.trim())
+        assertEquals("Pronto.", notified.single().first.answer.trim())
         notified.clear()
         server.enqueue(sse(*say("Feito.")))
         a.ask("e isso", host)
         waitDone(a)
         assertTrue(notified.isEmpty())
+    }
+
+    /** A secret read with the card closed: the notification carries no text, and a yes/no nobody can answer is a no. */
+    @Test fun aSecretWithTheCardClosedNeverReachesTheNotification() {
+        server.enqueue(sse(call("memory_secret", "a", """{"about":"wifi","label":"senha"}"""), done))
+        server.enqueue(sse(call("send", "b", """{"text":"abc12345"}"""), done))
+        server.enqueue(sse(*say("Não mandei.")))
+        val secret = Fake("memory_secret", reveals = true) { "ok: abc12345" }
+        val send = Fake("send") { "enviado" }
+        val a = assistant(listOf(secret, send))
+        a.ask("manda a senha do wifi", null)
+        waitDone(a)
+        assertTrue(send.got.isEmpty())
+        val (t, wasSecret) = notified.single()
+        assertTrue(wasSecret)
+        assertEquals("", t.answer)
     }
 }

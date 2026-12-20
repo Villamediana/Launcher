@@ -14,10 +14,10 @@ object AssistNotice {
     private const val CHANNEL = "assistant"
     private const val ID = 6_100
 
-    fun done(context: Context, turn: Turn) {
+    fun done(context: Context, turn: Turn, secret: Boolean = false) {
         val c = context.applicationContext
         Reminders.channel(c, CHANNEL, c.getString(R.string.assist_channel), NotificationManager.IMPORTANCE_DEFAULT)
-        val text = (turn.error ?: turn.answer).replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1").replace(Regex("[*#`>]"), "").trim()
+        val text = if (secret) c.getString(R.string.assist_done_tap) else (turn.error ?: turn.answer).replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1").replace(Regex("[*#`>]"), "").trim()
             .ifBlank { turn.steps.lastOrNull().orEmpty() }
         val open = PendingIntent.getActivity(
             c, 0,
@@ -31,6 +31,12 @@ object AssistNotice {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text.take(1_000)))
             .setContentIntent(open)
             .setAutoCancel(true)
+            // The lock screen only says that an answer is ready.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(c.getString(R.string.assist_done_title)).build(),
+            )
             .build()
         runCatching { NotificationManagerCompat.from(c).notify(ID, n) }
     }

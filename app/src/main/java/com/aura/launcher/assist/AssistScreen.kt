@@ -213,7 +213,7 @@ fun AssistScreen(
                 Box(Modifier.padding(bottom = 10.dp)) {
                     AttachmentStrip(
                         items = pending.map { com.aura.launcher.ai.AttachedNote(it.name, it.thumb, it.file, it.mime, it.data?.size ?: it.text?.length) },
-                        onView = onView, onOpenFile = onOpenFile, onRemove = onRemoveAttachment, photoSize = 84.dp,
+                        onView = onView, onOpenFile = onOpenFile, onRemove = onRemoveAttachment, align = Alignment.CenterHorizontally,
                     )
                 }
             }
@@ -546,24 +546,24 @@ private fun TurnView(
 ) {
     val colors = Aura.colors
     Column(Modifier.fillMaxWidth()) {
-        // The person's side, on the right like a message: what they attached, then what they asked.
-        if (turn.attached.isNotEmpty()) {
-            Box(Modifier.appear(fresh)) {
-                AttachmentStrip(turn.attached, onView = onView, onOpenFile = onOpenFile, alignEnd = true)
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-        if (turn.question.isNotBlank()) Box(Modifier.fillMaxWidth().appear(fresh), contentAlignment = Alignment.CenterEnd) {
-            Text(
-                turn.question,
-                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
-                color = colors.ink,
+        // The person's side, on the right like a message: one bubble with what they attached and what they asked.
+        if (turn.question.isNotBlank() || turn.attached.isNotEmpty()) Box(Modifier.fillMaxWidth().appear(fresh), contentAlignment = Alignment.CenterEnd) {
+            Column(
+                horizontalAlignment = Alignment.End,
                 modifier = Modifier
                     .widthIn(max = 300.dp)
                     .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp))
                     .background(colors.paperDeep)
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
-            )
+                    .padding(if (turn.attached.isEmpty()) androidx.compose.foundation.layout.PaddingValues(0.dp) else androidx.compose.foundation.layout.PaddingValues(6.dp)),
+            ) {
+                if (turn.attached.isNotEmpty()) AttachmentStrip(turn.attached, onView = onView, onOpenFile = onOpenFile, align = Alignment.End, tile = 64.dp)
+                if (turn.question.isNotBlank()) Text(
+                    turn.question,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 23.sp),
+                    color = colors.ink,
+                    modifier = Modifier.padding(horizontal = if (turn.attached.isEmpty()) 16.dp else 10.dp, vertical = if (turn.attached.isEmpty()) 11.dp else 8.dp),
+                )
+            }
         }
         if (turn.steps.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))

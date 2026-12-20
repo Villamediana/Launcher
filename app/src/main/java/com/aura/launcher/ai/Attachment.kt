@@ -20,8 +20,10 @@ class Attachment(
     val thumb: String? = null,
     /** A copy in the app's cache, to open it again from the card. */
     val file: String? = null,
+    /** Its size when known without loading it (a file the model cannot read). */
+    val size: Int? = null,
 ) {
-    fun withFile(path: String) = Attachment(name, mime, data, text, thumb, path)
+    fun withFile(path: String) = Attachment(name, mime, data, text, thumb, path, size)
 
     val isImage: Boolean get() = mime.startsWith("image/") && data != null
     val isPdf: Boolean get() = mime == "application/pdf" && data != null
@@ -41,7 +43,7 @@ class Attachment(
     }
 
     private fun size(): String {
-        val n = data?.size ?: 0
+        val n = data?.size ?: size ?: 0
         return if (n >= 1_000_000) "%.1f MB".format(n / 1_000_000.0) else "${n / 1000} KB"
     }
 
