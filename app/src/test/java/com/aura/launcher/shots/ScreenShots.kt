@@ -108,13 +108,13 @@ class ScreenShots {
         save(name)
     }
 
-    private fun assist(name: String, state: com.aura.launcher.ai.AssistState, ear: com.aura.launcher.assist.Ear, notReady: Boolean = false) {
+    private fun assist(name: String, state: com.aura.launcher.ai.AssistState, ear: com.aura.launcher.assist.Ear, notReady: Boolean = false, pending: List<com.aura.launcher.ai.Attachment> = emptyList()) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             Box(Modifier.fillMaxSize()) {
                 AuraRoot(app = app, settings = settings(ThemeMode.PAPER))
                 AuraTheme(mode = ThemeMode.PAPER) {
-                    com.aura.launcher.assist.AssistScreen(state, ear, notReady, {}, {}, {}, {}, {}, {})
+                    com.aura.launcher.assist.AssistScreen(state, ear, notReady, {}, {}, {}, {}, {}, {}, pending = pending)
                 }
             }
         }
@@ -238,6 +238,7 @@ class ScreenShots {
             steps = listOf("Lembrando", "Mensagens de uma conversa", "Transcreve um áudio", "Envia uma mensagem de texto"),
             answer = "Pronto: transcrevi o áudio da **Ana** (de hoje, 9h12) e mandei o resumo pro seu WhatsApp.",
             done = true,
+            memories = listOf(com.aura.launcher.ai.MemoryNote(com.aura.launcher.ai.MemoryNote.Kind.SAVED, "Ana", "manda áudios longos de manhã")),
         ))),
         com.aura.launcher.assist.Ear(),
     )
@@ -249,5 +250,17 @@ class ScreenShots {
             confirm = "Enviar um segredo salvo? (Envia uma mensagem de texto)",
         ),
         com.aura.launcher.assist.Ear(),
+    )
+
+    @Test fun assist_attach() = assist(
+        "40_assistente_anexos",
+        com.aura.launcher.ai.AssistState(turns = listOf(com.aura.launcher.ai.Turn(
+            question = "Coloca na agenda a reunião desse print e me lembra 1h antes",
+            steps = listOf("Olhando a tela", "Evento: Reunião com a Vértis", "Lembrete 22/12/26 13:00"),
+            answer = "Coloquei **Reunião com a Vértis** amanhã às 14h e te lembro às 13h.",
+            done = true,
+        ))),
+        com.aura.launcher.assist.Ear(),
+        pending = listOf(com.aura.launcher.ai.Attachment("contrato.pdf", "application/pdf", byteArrayOf(1))),
     )
 }

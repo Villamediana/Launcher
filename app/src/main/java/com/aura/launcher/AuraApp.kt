@@ -58,6 +58,8 @@ class AuraApp : Application() {
     }
 
     /** What the assistant remembers between conversations (on the phone only). */
+    /** One assistant for the whole app: a question keeps going when its card closes. */
+    val assistant: com.aura.launcher.ai.Assistant by lazy { com.aura.launcher.ai.Assistant(this, scope) }
     val memory: com.aura.launcher.ai.memory.MemoryGraph by lazy {
         com.aura.launcher.ai.memory.MemoryGraph(java.io.File(filesDir, "memory/graph.json"), com.aura.launcher.ai.VaultSealer)
     }

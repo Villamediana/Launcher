@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
@@ -18,6 +19,10 @@ import com.aura.launcher.AuraApp
 import com.aura.launcher.MainActivity
 import com.aura.launcher.ai.AssistHost
 import com.aura.launcher.ai.Assistant
+import com.aura.launcher.ai.AssistNotice
+import com.aura.launcher.ai.Attachment
+import com.aura.launcher.assist.AttachKind
+import kotlinx.coroutines.launch
 import com.aura.launcher.ui.WithAppLanguage
 import com.aura.launcher.ui.defaultLanguageFor
 import com.aura.launcher.ui.theme.AuraTheme
@@ -37,15 +42,84 @@ class AssistActivity : ComponentActivity(), AssistHost {
     private lateinit var voice: Listener
 
     override val context: Context get() = this
+    override val cameraOwner: androidx.lifecycle.LifecycleOwner get() = this
+
+    /** Photos and files that go with the next question. */
+    private val pending = androidx.compose.runtime.mutableStateListOf<Attachment>()
+    private var camera by androidx.compose.runtime.mutableStateOf(false)
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen()
     }
 
+    private var permitted: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+    private val askPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permitted?.complete(granted)
+    }
+
+    /** Asked on the card, once; the function waits for the answer. */
+    override suspend fun permit(permission: String): Boolean {
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return true
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            if (isFinishing) return@withContext false
+            val d = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            permitted?.complete(false)
+            permitted = d
+            runCatching { askPermission.launch(permission) }.onFailure { d.complete(false) }
+            d.await()
+        }
+    }
+
+    private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) camera = true
+    }
+    private val pickPhotos = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris -> attach(uris) }
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> attach(uris) }
+
+    private fun attach(uris: List<Uri>) {
+        uris.take(6).forEach { uri ->
+            lifecycleScope.launch {
+                runCatching { Attachments.load(this@AssistActivity, uri) }
+                    .onSuccess { if (pending.size < 8) pending += it }
+                    .onFailure { android.widget.Toast.makeText(this@AssistActivity, it.message ?: "?", android.widget.Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
+
+    private fun onAttach(kind: AttachKind) {
+        when (kind) {
+            AttachKind.CAMERA ->
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera = true
+                else askCamera.launch(Manifest.permission.CAMERA)
+            AttachKind.PHOTOS -> runCatching { pickPhotos.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            AttachKind.FILES -> runCatching { pickFiles.launch(arrayOf("*/*")) }
+        }
+    }
+
+    private fun send(text: String) {
+        assistant.ask(text, this, pending.toList())
+        pending.clear()
+        askNotificationsOnce()
+    }
+
+    /** A question can finish with the card closed: its answer comes as a notification. Asked once. */
+    private fun askNotificationsOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("assist", MODE_PRIVATE)
+        if (prefs.getBoolean("asked_notifications", false)) return
+        prefs.edit().putBoolean("asked_notifications", true).apply()
+        lifecycleScope.launch { permit(Manifest.permission.POST_NOTIFICATIONS) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        assistant = Assistant(app, lifecycleScope)
+        if (!intent.getBooleanExtra(EXTRA_VIA_SESSION, false)) ScreenGrab.clear()
+        assistant = app.assistant
+        assistant.opened()
+        assistant.screen = this
+        AssistNotice.clear(this)
         val language = app.currentSettings.value.language ?: defaultLanguageFor(this)
         val hearModel = app.ai.config.value.hearModel
         voice = if (hearModel.isNotBlank()) {
@@ -73,7 +147,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
                         notReady = !config.ready,
                         onTalk = ::listen,
                         onStopTalking = voice::finish,
-                        onSend = { assistant.ask(it, this) },
+                        onSend = ::send,
                         onOpen = ::openUrl,
                         onSetup = ::openSetup,
                         onClose = ::finish,
@@ -81,18 +155,35 @@ class AssistActivity : ComponentActivity(), AssistHost {
                         onHold = voice::hold,
                         onConfirm = assistant::confirm,
                         onCancelTalking = voice::stop,
+                        pending = pending,
+                        onAttach = ::onAttach,
+                        onRemoveAttachment = { i -> if (i in pending.indices) pending.removeAt(i) },
+                        onUndoMemory = assistant::undoMemory,
+                    )
+                    if (camera) CameraSheet(
+                        onShot = { b ->
+                            lifecycleScope.launch {
+                                val a = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Attachments.fromBitmap("foto.jpg", b) }
+                                if (pending.size < 8) pending += a
+                                camera = false
+                            }
+                        },
+                        onClose = { camera = false },
                     )
                 }
             }
         }
         assistant.prepare(this)
-        if (savedInstanceState == null && app.ai.config.value.ready) listen()
+        // Opened from the "done" notification, or a question still going: show it, do not listen over it.
+        val showOnly = intent.getBooleanExtra(EXTRA_SHOW, false) || assistant.working
+        if (savedInstanceState == null && app.ai.config.value.ready && !showOnly) listen()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (!intent.getBooleanExtra(EXTRA_VIA_SESSION, false) && !intent.getBooleanExtra(EXTRA_SHOW, false)) ScreenGrab.clear()
         // The button pressed again while open: listen again.
-        if (app.ai.config.value.ready) listen()
+        if (app.ai.config.value.ready && !intent.getBooleanExtra(EXTRA_SHOW, false)) listen()
     }
 
     private fun listen() {
@@ -101,8 +192,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
             askMic.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-        assistant.cancel()
-        voice.start(onHeard = { assistant.ask(it, this) }, onNothing = { }, onSpeech = { assistant.warmCache() })
+        voice.start(onHeard = ::send, onNothing = { }, onSpeech = { assistant.warmCache() })
     }
 
     private fun openUrl(url: String) {
@@ -138,16 +228,35 @@ class AssistActivity : ComponentActivity(), AssistHost {
 
     override fun close() = finish()
 
+    override fun onStart() {
+        super.onStart()
+        assistant.screen = this
+    }
+
     override fun onStop() {
         super.onStop()
-        // Gone from the screen: nothing keeps listening or working in the dark.
+        // Gone from the screen: nothing keeps listening. A question that is
+        // still going goes on without the card and ends in a notification.
         voice.stop()
-        if (!isChangingConfigurations) finish()
+        permitted?.complete(false)
+        if (assistant.screen === this) assistant.screen = null
+        if (!isChangingConfigurations) {
+            finish()
+            AuraSession.end()
+        }
     }
 
     override fun onDestroy() {
         voice.stop()
+        if (assistant.screen === this) assistant.screen = null
         super.onDestroy()
+    }
+
+    companion object {
+        /** Open to show what is there (the "done" notification), without listening. */
+        const val EXTRA_SHOW = "show"
+        /** Opened by the digital-assistant session (the screen behind may have been shared). */
+        const val EXTRA_VIA_SESSION = "via_session"
     }
 
     override fun finish() {

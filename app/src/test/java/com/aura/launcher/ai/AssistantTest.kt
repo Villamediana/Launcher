@@ -18,6 +18,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +48,9 @@ class AssistantTest {
 
     private val conversation = Conversation()
 
+    private val undone = ArrayList<MemoryNote>()
+    private val notified = ArrayList<Turn>()
+
     private fun assistant(tools: List<AssistTool> = emptyList(), memory: String = "", serverNote: String = "") = Assistant(
         app = app,
         scope = CoroutineScope(Dispatchers.Unconfined),
@@ -58,6 +62,8 @@ class AssistantTest {
         conversation = conversation,
         serverNote = { serverNote },
         memoryNote = { memory },
+        memoryUndo = { undone += it },
+        notifyDone = { notified += it },
     )
 
     private fun waitDone(a: Assistant) = runBlocking {
@@ -329,5 +335,77 @@ class AssistantTest {
         assertTrue(input[1].toString().contains("chama-se Miguel"))
         assertEquals("user", input[2].jsonObject["role"]!!.jsonPrimitive.content)
         assertTrue(conversation.messages().none { it.toString().contains("Miguel") })
+    }
+
+    /** A camera shot a function took is looked at in the next request, and never kept for later questions. */
+    @Test fun aPictureAFunctionTookGoesToTheModelButNotIntoTheHistory() {
+        server.enqueue(sse(call("look", "a", """{"camera":"back"}"""), done))
+        server.enqueue(sse(*say("Uma caneca azul.")))
+        val look = object : AssistTool {
+            override val name = "look"
+            override val definition = Foundry.function(name, "x", JsonObject(emptyMap()), emptyList())
+            override fun label(args: JsonObject, res: Resources) = "Olhando"
+            override suspend fun run(args: JsonObject, host: AssistHost): String {
+                host.see(listOf(Attachment("back camera", "image/jpeg", byteArrayOf(1, 2, 3))))
+                return "ok: photo attached below"
+            }
+        }
+        val a = assistant(listOf(look))
+        a.ask("o que tem na minha frente?", host)
+        waitDone(a)
+        server.takeRequest()
+        val second = server.takeRequest().body.readUtf8()
+        assertTrue(second.contains("input_image"))
+        assertTrue(second.contains("data:image/jpeg;base64,AQID"))
+        assertFalse(conversation.messages().toString().contains("input_image"))
+    }
+
+    /** Photos and files go with the question; later questions only hear that they were there. */
+    @Test fun attachmentsGoWithTheQuestionNotIntoTheHistory() {
+        server.enqueue(sse(*say("É um gato.")))
+        val a = assistant()
+        a.ask("o que é isso?", host, listOf(Attachment("foto.jpg", "image/jpeg", byteArrayOf(9, 9), thumb = "data:image/jpeg;base64,CQk="), Attachment("nota.txt", "text/plain", text = "oi")))
+        val s = waitDone(a)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("input_image"))
+        assertTrue(body.contains("[File: nota.txt]"))
+        assertEquals(listOf("foto.jpg", "nota.txt"), s.turns.single().attached.map { it.name })
+        val kept = conversation.messages().toString()
+        assertTrue(kept.contains("[a picture was attached]"))
+        assertFalse(kept.contains("CQk"))
+    }
+
+    /** What the assistant writes to its memory shows on the card, and can be taken back. */
+    @Test fun aMemorySaveShowsAndCanBeUndone() {
+        server.enqueue(sse(*say("Anotado.").dropLast(1).toTypedArray(), call("memory_save", "m", """{"about":"Ana","fact":"mora em Campinas"}"""), done))
+        val save = object : AssistTool {
+            override val name = "memory_save"
+            override val quiet = true
+            override val staysOnPhone = true
+            override val definition = Foundry.function(name, "x", JsonObject(emptyMap()), emptyList())
+            override fun label(args: JsonObject, res: Resources) = "Guardado"
+            override suspend fun run(args: JsonObject, host: AssistHost) = "ok: saved about Ana"
+        }
+        val a = assistant(listOf(save))
+        a.ask("a Ana mora em Campinas", host)
+        val s = waitDone(a)
+        assertEquals(listOf(MemoryNote(MemoryNote.Kind.SAVED, "Ana", "mora em Campinas")), s.turns.single().memories)
+        a.undoMemory(0, 0)
+        assertEquals("mora em Campinas", undone.single().text)
+        assertTrue(a.state.value.turns.single().memories.single().undone)
+    }
+
+    /** With the card closed the question goes on, and its end comes as a notification. */
+    @Test fun aQuestionThatEndsWithTheCardClosedNotifies() {
+        server.enqueue(sse(*say("Pronto.")))
+        val a = assistant()
+        a.ask("faz isso", null)
+        waitDone(a)
+        assertEquals("Pronto.", notified.single().answer.trim())
+        notified.clear()
+        server.enqueue(sse(*say("Feito.")))
+        a.ask("e isso", host)
+        waitDone(a)
+        assertTrue(notified.isEmpty())
     }
 }

@@ -154,6 +154,11 @@ dependencies {
     implementation(libs.androidx.exifinterface)
 
     implementation(libs.okhttp)
+    // The assistant's own camera: a photo for it to see, without leaving the card.
+    implementation(libs.camera.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
     // The map widget: vector tiles, 3D buildings. See ui/home/MapWidget.kt.
     implementation(libs.maplibre)
     implementation(libs.kotlinx.serialization.json)
