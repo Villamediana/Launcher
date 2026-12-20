@@ -48,6 +48,31 @@ object McpTools {
     fun labelOf(t: McpTool): String = t.title?.takeIf { it.isNotBlank() }
         ?: t.name.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
+    /** The step as the card shows it: what it did and on what ("Buscar no OneDrive · currículo"). */
+    fun labelOf(t: McpTool, args: JsonObject): String = detailOf(args)?.let { "${labelOf(t)} · $it" } ?: labelOf(t)
+
+    /** The argument that says what a call is about: what it looks for, the file, who it goes to. Ids say nothing. */
+    fun detailOf(args: JsonObject): String? {
+        fun str(k: String) = (args[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotBlank() }
+        fun clean(v: String): String? {
+            val name = v.trimEnd('/').substringAfterLast('/').ifBlank { v }
+            if (ID.matches(name)) return null
+            return name.replace(Regex("\\s+"), " ").let { if (it.length > MAX_DETAIL) it.take(MAX_DETAIL - 1) + "…" else it }
+        }
+        val what = WHAT.firstNotNullOfOrNull { k -> str(k)?.let(::clean) }
+        val who = WHO.firstNotNullOfOrNull { k -> str(k)?.let(::clean) }
+        return when {
+            what != null && who != null -> "$what → $who"
+            else -> what ?: who
+        }
+    }
+
+    private val WHAT = listOf("query", "q", "search", "subject", "title", "filename", "name", "file", "path", "from_path", "folder", "text", "body")
+    private val WHO = listOf("to", "chat", "contact")
+    /** OneDrive, mail and chat ids: long runs of hex/base64 with no spaces. */
+    private val ID = Regex("^(?=.*\\d)[A-Za-z0-9!._=+:@-]{16,}$")
+    private const val MAX_DETAIL = 40
+
     private class Bridge(private val tool: McpTool, override val name: String, private val hub: McpHub) : AssistTool {
         override val definition = buildJsonObject {
             put("type", "function")
@@ -56,7 +81,7 @@ object McpTools {
             put("parameters", parametersOf(tool.schema))
             put("strict", false)
         }
-        override fun label(args: JsonObject, res: Resources) = labelOf(tool)
+        override fun label(args: JsonObject, res: Resources) = labelOf(tool, args)
         override suspend fun run(args: JsonObject, host: AssistHost): String {
             val r = hub.call(tool.name, args)
             if (r.images.isNotEmpty()) host.show(r.images.take(4).map {
