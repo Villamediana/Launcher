@@ -52,6 +52,16 @@ class AuraApp : Application() {
         com.aura.launcher.ai.FoundryClient(ai, onUsage = ai::addUsage)
     }
 
+    /** The MCP server the assistant can use: address, login, tools and their switches. */
+    val mcp: com.aura.launcher.ai.mcp.McpHub by lazy {
+        com.aura.launcher.ai.mcp.McpHub(this, scope, clientVersion = BuildConfig.VERSION_NAME)
+    }
+
+    /** What the assistant remembers between conversations (on the phone only). */
+    val memory: com.aura.launcher.ai.memory.MemoryGraph by lazy {
+        com.aura.launcher.ai.memory.MemoryGraph(java.io.File(filesDir, "memory/graph.json"), com.aura.launcher.ai.VaultSealer)
+    }
+
     /** Which app this place and hour usually call for. Learned on the phone only. */
     val routines: com.aura.launcher.routine.Routines by lazy { com.aura.launcher.routine.Routines(this, scope) }
 

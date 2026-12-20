@@ -149,6 +149,11 @@ internal fun AiSettings(app: AuraApp) {
 
 
     Spacer(Modifier.height(10.dp))
+    McpSettings(app)
+    Spacer(Modifier.height(10.dp))
+    MemorySettings(app)
+
+    Spacer(Modifier.height(10.dp))
     GroupLabel(stringResource(R.string.ai_spent_title))
     SettingsGroup {
         SpentRow(stringResource(R.string.ai_spent_today), spent.today)

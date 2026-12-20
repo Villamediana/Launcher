@@ -28,6 +28,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
 
 /**
  * Pictures of the main screens, light and Papel, for looking at a change
@@ -165,4 +168,86 @@ class ScreenShots {
     @Test fun paper_widgets() = page(ThemeMode.PAPER, "15_papel_widgets", "Widgets")
     @Test fun paper_gestures() = page(ThemeMode.PAPER, "16_papel_gestos", "Gestos")
     @Test fun paper_system() = page(ThemeMode.PAPER, "17_papel_sistema", "Sistema")
+
+    // ------------------------------------------------------------ MCP + memória --
+
+    private fun mcpAndMemory(name: String, openGroup: Boolean) {
+        val tools = listOf(
+            "whatsapp_status" to "Diz se o WhatsApp está conectado",
+            "whatsapp_list_chats" to "Lista as conversas mais recentes",
+            "whatsapp_get_messages" to "Mensagens de uma conversa",
+            "whatsapp_send_message" to "Envia uma mensagem de texto",
+            "whatsapp_send_media" to "Envia foto, vídeo, áudio ou documento",
+            "whatsapp_transcribe_audio" to "Transcreve um áudio",
+        ).joinToString(",", "[", "]") { (n, d) -> """{"name":"$n","description":"$d","schema":"{}"}""" }
+        app.getSharedPreferences("mcp", 0).edit()
+            .putString("url", "https://mcp.exemplo.com/mcp").putString("mode", "OAUTH")
+            .putString("server", "mcp-pessoal").putString("tools", tools)
+            .putStringSet("disabled", setOf("whatsapp_transcribe_audio")).commit()
+        app.memory.clear()
+        app.memory.remember("me", "meu WhatsApp é +55 11 9…", null)
+        app.memory.remember("Ana", "irmã; mora em Campinas", "person", listOf("irmã de" to "me"))
+        app.memory.remember("Padaria Sol", "abre às 6h", "place")
+        rule.mainClock.autoAdvance = true
+        rule.setContent {
+            AuraTheme(mode = ThemeMode.PAPER) {
+                Box(Modifier.fillMaxSize().paperBackground(Aura.colors)) {
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp)
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    ) {
+                        com.aura.launcher.ui.settings.McpSettings(app)
+                        com.aura.launcher.ui.settings.MemorySettings(app)
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("mcp-pessoal").performClick()
+        if (openGroup) rule.onNodeWithText("Whatsapp").performClick()
+        rule.onNodeWithText("Memória", substring = false, useUnmergedTree = true).let { }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        save(name)
+    }
+
+    @Test fun mcp_folded() {
+        rule.mainClock.autoAdvance = true
+        app.getSharedPreferences("mcp", 0).edit().clear().commit()
+        rule.setContent {
+            AuraTheme(mode = ThemeMode.PAPER) {
+                Box(Modifier.fillMaxSize().paperBackground(Aura.colors)) {
+                    androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
+                        com.aura.launcher.ui.settings.McpSettings(app)
+                        com.aura.launcher.ui.settings.MemorySettings(app)
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        save("35_mcp_recolhido")
+    }
+    @Test fun mcp_open() = mcpAndMemory("36_mcp_aberto", openGroup = false)
+    @Test fun mcp_tools() = mcpAndMemory("37_mcp_ferramentas", openGroup = true)
+
+    @Test fun assist_chain() = assist(
+        "38_assistente_encadeado",
+        com.aura.launcher.ai.AssistState(turns = listOf(com.aura.launcher.ai.Turn(
+            question = "Acha o último áudio da Ana e me manda o resumo no meu WhatsApp",
+            steps = listOf("Lembrando", "Mensagens de uma conversa", "Transcreve um áudio", "Envia uma mensagem de texto"),
+            answer = "Pronto: transcrevi o áudio da **Ana** (de hoje, 9h12) e mandei o resumo pro seu WhatsApp.",
+            done = true,
+        ))),
+        com.aura.launcher.assist.Ear(),
+    )
+    @Test fun assist_secret() = assist(
+        "39_assistente_segredo",
+        com.aura.launcher.ai.AssistState(
+            turns = listOf(com.aura.launcher.ai.Turn(question = "Manda a senha do wifi pra Ana", steps = listOf("Lendo um segredo salvo"))),
+            working = com.aura.launcher.ai.Working.ACTING,
+            confirm = "Enviar um segredo salvo? (Envia uma mensagem de texto)",
+        ),
+        com.aura.launcher.assist.Ear(),
+    )
 }

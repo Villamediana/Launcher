@@ -3,6 +3,7 @@
     <cloud-backup>
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="ai.xml" />
+        <exclude domain="sharedpref" path="mcp.xml" />
         <include domain="file" path="gestures.json" />
         <include domain="file" path="wallpaper" />
         <!-- The DataStore and mcp_servers.json contain credentials and are not
@@ -14,6 +15,7 @@
              device. Only cloud backup gets the exclude above. -->
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="ai.xml" />
+        <exclude domain="sharedpref" path="mcp.xml" />
         <include domain="file" path="." />
         <exclude domain="file" path="models" />
         <exclude domain="file" path="routines.json" />

@@ -117,6 +117,8 @@ fun AssistScreen(
     onStartTyping: () -> Unit = {},
     /** The pill is being held down (walkie-talkie) or let go. */
     onHold: (Boolean) -> Unit = {},
+    /** The answer to [AssistState.confirm]. */
+    onConfirm: (Boolean) -> Unit = {},
 ) {
     val colors = Aura.colors
     var typing by remember { mutableStateOf(false) }
@@ -150,6 +152,7 @@ fun AssistScreen(
                     notReady = notReady,
                     onOpen = onOpen,
                     onSetup = onSetup,
+                    onConfirm = onConfirm,
                     modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp),
                 )
             }
@@ -386,13 +389,14 @@ private fun AnswerCard(
     notReady: Boolean,
     onOpen: (String) -> Unit,
     onSetup: () -> Unit,
+    onConfirm: (Boolean) -> Unit,
     modifier: Modifier,
 ) {
     val colors = Aura.colors
     val scroll = androidx.compose.foundation.rememberScrollState()
     val last = state.turns.lastOrNull()
     // Follows the answer as it is written; a card that only grows to fit.
-    LaunchedEffect(state.turns.size, last?.answer?.length, last?.images?.size, scroll.maxValue) {
+    LaunchedEffect(state.turns.size, last?.answer?.length, last?.images?.size, state.confirm, scroll.maxValue) {
         scroll.animateScrollTo(scroll.maxValue)
     }
     Box(
@@ -429,6 +433,7 @@ private fun AnswerCard(
                 state.turns.forEachIndexed { i, turn ->
                     TurnView(turn, working = if (i == state.turns.lastIndex) state.working else null, onOpen = onOpen)
                 }
+                state.confirm?.let { ConfirmRow(it, onConfirm) }
             }
         }
         Box(Modifier.matchParentSize()) { PaperTexture() }
@@ -478,13 +483,15 @@ private fun TurnView(turn: Turn, working: Working?, onOpen: (String) -> Unit) {
 private fun Images(images: List<WebImage>, onOpen: (String) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(images, key = { it.full }) { image ->
+            // A picture a tool sent (a QR code) has no page and must be seen whole.
+            val inline = image.page.isBlank()
             NetImage(
                 image.thumb,
                 Modifier
-                    .height(112.dp)
-                    .width(if (images.size == 1) 260.dp else 150.dp)
+                    .height(if (inline) 220.dp else 112.dp)
+                    .width(if (inline) 220.dp else if (images.size == 1) 260.dp else 150.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { onOpen(image.page) },
+                    .then(if (inline) Modifier else Modifier.clickable { onOpen(image.page) }),
             )
         }
     }
@@ -516,6 +523,44 @@ private fun Sources(sources: List<Source>, onOpen: (String) -> Unit) {
                     Text(domainOf(s.url), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, maxLines = 1)
                 }
             }
+        }
+    }
+}
+
+/** The one thing the assistant asks before doing: a saved secret leaving the phone. */
+@Composable
+private fun ConfirmRow(question: String, onAnswer: (Boolean) -> Unit) {
+    val colors = Aura.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.paperDeep)
+            .padding(16.dp),
+    ) {
+        Text(question, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(R.string.assist_confirm_yes),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.paper,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.ink)
+                    .clickable { onAnswer(true) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            Text(
+                stringResource(R.string.assist_confirm_no),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.ink,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
+                    .clickable { onAnswer(false) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
         }
     }
 }

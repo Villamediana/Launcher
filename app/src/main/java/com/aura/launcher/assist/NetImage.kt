@@ -54,7 +54,9 @@ internal object Images {
 
     suspend fun load(url: String, maxSide: Int = 640): ImageBitmap? = withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = http.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Android) Launcher").build())
+            // A picture a tool sent inline (a QR code): no network.
+            val bytes = if (url.startsWith("data:")) android.util.Base64.decode(url.substringAfter(","), android.util.Base64.DEFAULT)
+            else http.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Android) Launcher").build())
                 .execute().use { if (it.isSuccessful) it.body?.bytes() else null } ?: return@runCatching null
             if (bytes.size > 8_000_000) return@runCatching null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

@@ -3,6 +3,8 @@
     <include domain="sharedpref" path="." />
     <!-- The assistant's connection: its key only opens on this phone. -->
     <exclude domain="sharedpref" path="ai.xml" />
+    <!-- The MCP login: sealed tokens that only open on this phone. -->
+    <exclude domain="sharedpref" path="mcp.xml" />
     <!-- Durable user-created data. Explicit includes keep derived profiles,
          usage trails, crash logs, downloaded models and MCP credentials out. -->
     <include domain="file" path="gestures.json" />

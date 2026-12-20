@@ -30,6 +30,8 @@ Cada gesto abre um app, o que você escolher.
 - 🌄 **Papel de parede** — papel ou uma foto sua, tema claro e escuro.
 - 📖 **Tema Papel** — o launcher inteiro como papel de verdade: creme, grão, tinta marrom e letra de livro.
 - 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda e lembra das últimas 3 conversas (com o que fez, as fotos e as fontes) por meia hora. Segure a pílula para falar e solte para mandar, como um walkie-talkie. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular), com dois modelos: um que pensa e um que ouve (gpt-4o-mini-transcribe, ou o reconhecimento do próprio celular).
+- 🔌 **MCP** — conecte qualquer servidor MCP (Streamable HTTP) nos Ajustes do assistente: login padrão (OAuth, abre no navegador e volta sozinho) ou token fixo. As ferramentas do servidor viram funções do assistente, cada uma com seu botão liga/desliga (agrupadas, tudo recolhido). Ele encadeia tarefas sozinho, sem pedir aprovação — busca, lê, envia — e só pergunta quando falta algo ou um segredo salvo vai sair do celular.
+- 🧠 **Memória** — o assistente monta um grafo do que aprende (você, pessoas, lugares, contas, preferências e as ligações entre eles), só no celular. A cada pergunta só entra o que tem a ver com ela. Senhas ficam lacradas no keystore do Android.
 - 📍 **Rotinas** — o app do ônibus no ponto, o da catraca no trabalho: o launcher aprende no próprio celular e oferece com um toque.
 - 💾 **Backup** — gestos, papel de parede, preferências e listas num arquivo só.
 - 🌍 **Português, español, English.**
@@ -77,6 +79,8 @@ app/src/main/java/com/aura/launcher/
   ui/settings  configurações
   ui/theme     temas e papel de parede
   ai/          Foundry, assistente e funções do celular
+  ai/mcp/      cliente MCP (Streamable HTTP), login OAuth, ferramentas
+  ai/memory/   grafo de memória do assistente
   assist/      a pílula e o cartão de resposta
   routine/     rotinas por lugar e hora
 ```
@@ -89,6 +93,7 @@ app/src/main/java/com/aura/launcher/
 - Responses API v1 (`/openai/v1/responses`), `store: false`, `max_output_tokens`.
 - Cache: instruções e ferramentas sempre iguais e primeiro; data, lugar e pergunta vão no fim. GPT-5.6+ recebe `prompt_cache_breakpoint` + `prompt_cache_options`; GPT-4.1 a 5.5, `prompt_cache_retention: 24h`; todos, `prompt_cache_key`. Medido no gpt-5.6-luna: 99% da entrada vem do cache a partir do segundo pedido.
 - Comando que só age (abrir app, lanterna, timer) é **uma** chamada só.
+- MCP e memória respeitam o cache: a nota fixa do servidor entra no prefixo (muda só se o servidor mudar), a lista de ferramentas mantém a ordem do servidor (muda só quando você liga/desliga uma), e a memória entra depois, só com o que bate com a pergunta. Respostas de ferramenta cortadas em 8 mil caracteres; ferramentas desligadas nem são enviadas.
 - A primeira pergunta depois de um tempo parado não espera: ao abrir o cartão a conexão já abre, e quando a pessoa começa a falar um pedido mínimo aquece o cache se ele esfriou.
 
 ---

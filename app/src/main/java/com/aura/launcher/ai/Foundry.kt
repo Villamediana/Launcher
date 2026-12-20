@@ -200,6 +200,15 @@ object Foundry {
         })
     }
 
+    /** A note from the app (not from the person): placed after the cached part, like the memory note. */
+    fun developerText(text: String): JsonObject = buildJsonObject {
+        put("type", "message")
+        put("role", "developer")
+        put("content", buildJsonArray {
+            add(buildJsonObject { put("type", "input_text"); put("text", text) })
+        })
+    }
+
     /** What a function call answered, to send back. */
     fun callOutput(callId: String, output: String): JsonObject = buildJsonObject {
         put("type", "function_call_output")
