@@ -426,11 +426,16 @@ class Assistant(
         }
         // Secrets read in this question ([released]): sending one anywhere needs a yes.
 
+        // Once a question turns into a chain across the server's sources (find here,
+        // gather there, then act), the next rounds think harder: combining results
+        // is where a quick answer goes wrong. Simple questions stay quick.
+        var chaining = false
         repeat(MAX_ROUNDS) { round ->
             _state.update { it.copy(working = Working.THINKING) }
             if (round > 0) edit { t -> if (t.answer.isNotEmpty() && !t.answer.endsWith("\n")) t.copy(answer = t.answer + "\n\n") else t }
             markSent(System.currentTimeMillis())
-            val reply = foundry().respond(body(config, prefix, toolJson, past + turn)) { event ->
+            val thinking = if (chaining && config.effort == Effort.LOW) config.copy(effort = Effort.MEDIUM) else config
+            val reply = foundry().respond(body(thinking, prefix, toolJson, past + turn)) { event ->
                 when (event) {
                     is StreamEvent.Text -> edit { it.copy(answer = it.answer + event.delta) }
                     StreamEvent.Searching -> _state.update { it.copy(working = Working.SEARCHING) }
@@ -452,6 +457,7 @@ class Assistant(
             }
 
             val calls = reply.calls
+            if (calls.any { byName[it.str("name")]?.parallel == true }) chaining = true
             if (calls.isEmpty()) {
                 // Cut off before writing anything (all of it went to thinking): say so, never a blank card.
                 if (_state.value.turns.lastOrNull()?.answer.isNullOrBlank()) edit { it.copy(error = res.getString(com.aura.launcher.R.string.assist_no_answer)) }

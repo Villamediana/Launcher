@@ -264,8 +264,12 @@ class AssistantTest {
         a.ask("chegou e-mail hoje?", host)
         val s = waitDone(a)
         assertEquals(listOf("gmail_search", "outlook_search_mail"), s.turns.single().steps)
-        server.takeRequest()
-        val outputs = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["input"]!!.jsonArray
+        val first = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val second = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        // Quick to start; once it is a chain over the server's sources, it thinks harder.
+        assertEquals("low", first["reasoning"]?.jsonObject?.get("effort")?.jsonPrimitive?.content)
+        assertEquals("medium", second["reasoning"]?.jsonObject?.get("effort")?.jsonPrimitive?.content)
+        val outputs = second["input"]!!.jsonArray
             .map { it.jsonObject }.filter { it["type"]!!.jsonPrimitive.content == "function_call_output" }
         assertEquals(listOf("g" to "1 e-mail", "o" to "1 e-mail"), outputs.map { it["call_id"]!!.jsonPrimitive.content to it["output"]!!.jsonPrimitive.content })
     }
