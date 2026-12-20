@@ -163,18 +163,21 @@ fun AssistScreen(
                 .background(Color.Black.copy(alpha = scrim))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
         )
+        // The whole height above the keyboard: the card takes what is left over
+        // and scrolls, so the bar to write in always rises with the keyboard.
         Column(
             Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Bottom,
         ) {
             AnimatedVisibility(
                 visible = hasCard,
+                modifier = Modifier.weight(1f, fill = false),
                 enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) { it / 3 },
                 exit = fadeOut(tween(150)) + slideOutVertically { it / 4 },
             ) {
