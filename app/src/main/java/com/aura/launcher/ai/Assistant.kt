@@ -190,7 +190,8 @@ class Assistant(
         val q = question.trim()
         if (q.isEmpty()) return
         job?.cancel()
-        _state.update { it.copy(turns = it.turns + Turn(q), working = Working.THINKING) }
+        // The screen keeps the last [MAX_SHOWN] questions; the model only the last [MAX_EXCHANGES].
+        _state.update { it.copy(turns = (it.turns + Turn(q)).takeLast(MAX_SHOWN), working = Working.THINKING) }
         job = scope.launch {
             val items = ArrayList<JsonElement>()
             val released = HashSet<String>()
@@ -431,6 +432,7 @@ class Assistant(
         private const val MAX_IMAGES = 6
         /** Exchanges remembered for the next question. */
         private const val MAX_EXCHANGES = 3
+        private const val MAX_SHOWN = 10
         /** What a function returned, kept for the next question (a read screen can be long). */
         private const val MAX_KEPT_OUTPUT = 1_500
         private const val PLACE_TTL_MS = 20 * 60 * 1000L

@@ -124,9 +124,10 @@ fun AssistScreen(
     onCancelTalking: () -> Unit = {},
 ) {
     val colors = Aura.colors
-    var typing by remember { mutableStateOf(false) }
-    // What was already heard when the person switched to writing: it carries over.
-    var draft by remember { mutableStateOf("") }
+    // Kept while the launcher lives: closing the assistant or switching to the
+    // voice and back brings back the box where the person was writing, text and all.
+    var typing by AssistDraft.typing
+    var draft by AssistDraft.text
     val hasCard = state.turns.isNotEmpty() || notReady
     val scrim by animateFloatAsState(if (hasCard) 0.32f else 0.12f, tween(260), label = "scrim")
 
@@ -177,7 +178,7 @@ fun AssistScreen(
                 )
             }
             if (typing && !notReady) {
-                TypeBar(initial = draft, onSend = { onSend(it); typing = false; draft = "" }, onVoice = { typing = false; draft = ""; onTalk() })
+                TypeBar(text = draft, onText = { draft = it }, onSend = { onSend(it); typing = false; draft = "" }, onVoice = { typing = false; onTalk() })
             } else {
                 Pill(
                     ear = ear,
@@ -185,8 +186,13 @@ fun AssistScreen(
                     onTalk = onTalk,
                     onStopTalking = onStopTalking,
                     onHold = onHold,
-                    onType = { draft = ""; typing = true; onStartTyping() },
-                    onWrite = { heard -> onCancelTalking(); draft = heard; typing = true; onStartTyping() },
+                    onType = { typing = true; onStartTyping() },
+                    onWrite = { heard ->
+                        onCancelTalking()
+                        draft = listOf(draft.trim(), heard.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+                        typing = true
+                        onStartTyping()
+                    },
                 )
             }
         }
@@ -296,6 +302,12 @@ private fun Pill(
     }
 }
 
+/** The half-written question, kept while the launcher process lives. */
+internal object AssistDraft {
+    val typing = mutableStateOf(false)
+    val text = mutableStateOf("")
+}
+
 /** Held this long, letting go sends: shorter is a tap. */
 private const val HOLD_MS = 350L
 
@@ -364,10 +376,11 @@ private fun Breathing(color: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun TypeBar(initial: String = "", onSend: (String) -> Unit, onVoice: () -> Unit) {
+private fun TypeBar(text: String, onText: (String) -> Unit, onSend: (String) -> Unit, onVoice: () -> Unit) {
     val colors = Aura.colors
-    // The cursor at the end of what was heard, ready to fix or finish it.
-    var text by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial, androidx.compose.ui.text.TextRange(initial.length))) }
+    // The cursor at the end of what was already there, ready to fix or finish it.
+    var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))) }
+    if (field.text != text) field = androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(
@@ -380,22 +393,22 @@ private fun TypeBar(initial: String = "", onSend: (String) -> Unit, onVoice: () 
             .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     ) {
         Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            if (text.text.isEmpty()) Text(stringResource(R.string.assist_type_hint), style = MaterialTheme.typography.bodyLarge, color = colors.inkFaint)
+            if (text.isEmpty()) Text(stringResource(R.string.assist_type_hint), style = MaterialTheme.typography.bodyLarge, color = colors.inkFaint)
             BasicTextField(
-                value = text,
-                onValueChange = { text = it },
+                value = field,
+                onValueChange = { field = it; onText(it.text) },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
                 cursorBrush = SolidColor(colors.accent),
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
-                keyboardActions = KeyboardActions(onSend = { if (text.text.isNotBlank()) onSend(text.text) }),
+                keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend(text) }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         }
-        if (text.text.isBlank()) {
+        if (text.isBlank()) {
             RoundButton(Icons.Rounded.Mic, stringResource(R.string.assist_tap_to_talk), colors.ink, Color.Transparent, onVoice)
         } else {
-            RoundButton(Icons.Rounded.ArrowUpward, stringResource(R.string.assist_send), colors.paper, colors.ink) { onSend(text.text) }
+            RoundButton(Icons.Rounded.ArrowUpward, stringResource(R.string.assist_send), colors.paper, colors.ink) { onSend(text) }
         }
     }
 }
@@ -448,8 +461,13 @@ private fun AnswerCard(
                     .verticalScroll(scroll)
                     .padding(horizontal = 20.dp, vertical = 20.dp),
             ) {
-                state.turns.forEachIndexed { i, turn ->
-                    TurnView(turn, working = if (i == state.turns.lastIndex) state.working else null, onOpen = onOpen)
+                // Long-press to select and copy any question or answer.
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                        state.turns.forEachIndexed { i, turn ->
+                            TurnView(turn, working = if (i == state.turns.lastIndex) state.working else null, onOpen = onOpen)
+                        }
+                    }
                 }
                 state.confirm?.let { ConfirmRow(it, onConfirm) }
             }
