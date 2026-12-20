@@ -27,8 +27,8 @@ android {
         // whose versionCode is lower than the installed one, and the whole
         // point of matching applicationId + signing key is that a new APK
         // updates in place, keeping all settings.
-        versionCode = 20
-        versionName = "1.6.1"
+        versionCode = 21
+        versionName = "1.6.2"
 
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
 

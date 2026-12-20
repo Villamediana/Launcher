@@ -148,6 +148,8 @@ class AssistActivity : ComponentActivity(), AssistHost {
         assistant.opened(keep = intent.getBooleanExtra(EXTRA_SHOW, false))
         assistant.screen = this
         AssistNotice.clear(this)
+        // Opening starts on the voice pill; the half-written text waits behind the pencil.
+        if (savedInstanceState == null) AssistDraft.typing.value = false
         val language = app.currentSettings.value.language ?: defaultLanguageFor(this)
         val hearModel = app.ai.config.value.hearModel
         voice = if (hearModel.isNotBlank()) {
@@ -214,6 +216,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
         super.onNewIntent(intent)
         if (!intent.getBooleanExtra(EXTRA_VIA_SESSION, false) && !intent.getBooleanExtra(EXTRA_SHOW, false)) ScreenGrab.clear()
         // The button pressed again while open: listen again.
+        if (!intent.getBooleanExtra(EXTRA_SHOW, false)) AssistDraft.typing.value = false
         if (app.ai.config.value.ready && !intent.getBooleanExtra(EXTRA_SHOW, false)) listen()
     }
 
