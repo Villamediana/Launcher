@@ -80,6 +80,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
                         onStartTyping = { assistant.warmCache() },
                         onHold = voice::hold,
                         onConfirm = assistant::confirm,
+                        onCancelTalking = voice::stop,
                     )
                 }
             }

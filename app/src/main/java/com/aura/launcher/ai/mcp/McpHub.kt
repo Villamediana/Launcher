@@ -10,7 +10,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
@@ -129,7 +131,7 @@ class McpHub(
         prefs.edit()
             .remove(MODE).remove(STATIC).remove(ACCESS).remove(REFRESH).remove(EXPIRES)
             .remove(TOOLS).remove(SERVER).remove(INSTRUCTIONS).remove(DISABLED).remove(REFRESHED)
-            .remove(PENDING_VERIFIER).remove(PENDING_STATE)
+            .remove(PENDING_VERIFIER).remove(PENDING_STATE).remove(PENDING_ENDPOINTS).remove(PENDING_CLIENT)
             .apply()
     }
 
@@ -147,9 +149,11 @@ class McpHub(
             val clientId = auth.register(e, McpAuth.REDIRECT, "Launcher")
             val verifier = McpAuth.randomToken(48)
             val stateToken = McpAuth.randomToken(16)
+            // Kept apart until the login finishes: a sign-in given up halfway must not
+            // touch the login that works (its refresh token belongs to the old client).
             prefs.edit()
-                .putString(ENDPOINTS, McpClient.JSON.encodeToString(McpEndpoints.serializer(), e))
-                .putString(CLIENT, clientId)
+                .putString(PENDING_ENDPOINTS, McpClient.JSON.encodeToString(McpEndpoints.serializer(), e))
+                .putString(PENDING_CLIENT, clientId)
                 .putString(PENDING_VERIFIER, sealer.seal(verifier))
                 .putString(PENDING_STATE, stateToken)
                 .apply()
@@ -169,19 +173,27 @@ class McpHub(
         val verifier = prefs.getString(PENDING_VERIFIER, null)?.let(sealer::open)
         // Anything without this login's state is someone else's link: ignored, the real login goes on.
         if (expected == null || verifier == null || back.getQueryParameter("state") != expected) return
-        prefs.edit().remove(PENDING_STATE).remove(PENDING_VERIFIER).apply()
+        val e = prefs.getString(PENDING_ENDPOINTS, null)?.let { runCatching { McpClient.JSON.decodeFromString(McpEndpoints.serializer(), it) }.getOrNull() }
+        val clientId = prefs.getString(PENDING_CLIENT, null)
+        prefs.edit().remove(PENDING_STATE).remove(PENDING_VERIFIER).remove(PENDING_ENDPOINTS).remove(PENDING_CLIENT).apply()
         val error = back.getQueryParameter("error")
         val code = back.getQueryParameter("code")
         when {
             error != null -> return publish(error = "login cancelado ($error)")
             code == null -> return publish(error = "login sem código")
         }
-        val e = endpoints() ?: return publish(error = "login expirado — tente de novo")
-        val clientId = prefs.getString(CLIENT, null) ?: return publish(error = "login expirado — tente de novo")
+        if (e == null || clientId == null) return publish(error = "login expirado — tente de novo")
         _state.update { it.copy(busy = true, error = null) }
         try {
-            save(auth.exchange(e, clientId, McpAuth.REDIRECT, code!!, verifier!!))
-            prefs.edit().putString(MODE, McpAuthMode.OAUTH.name).apply()
+            val tokens = withContext(NonCancellable) { auth.exchange(e, clientId, McpAuth.REDIRECT, code!!, verifier) }
+            tokenLock.withLock {
+                prefs.edit()
+                    .putString(ENDPOINTS, McpClient.JSON.encodeToString(McpEndpoints.serializer(), e))
+                    .putString(CLIENT, clientId)
+                    .putString(MODE, McpAuthMode.OAUTH.name)
+                    .apply()
+                save(tokens)
+            }
             client.reset()
             publish(error = null, busy = false)
             refreshTools()
@@ -214,7 +226,9 @@ class McpHub(
             val clientId = prefs.getString(CLIENT, null)
             if (refresh == null || e == null || clientId == null) return@withLock access
             try {
-                auth.refresh(e, clientId, refresh).also(::save).access
+                // Not cut short by a cancelled question: the server already rotated the
+                // refresh token, and losing the new one would end the login.
+                withContext(NonCancellable) { auth.refresh(e, clientId, refresh).also(::save).access }
             } catch (x: McpError) {
                 if (x.status == 401) {
                     // The login is gone (revoked, expired): say so instead of failing quietly forever.
@@ -274,6 +288,8 @@ class McpHub(
         private const val ENDPOINTS = "endpoints"
         private const val PENDING_VERIFIER = "pending_verifier"
         private const val PENDING_STATE = "pending_state"
+        private const val PENDING_ENDPOINTS = "pending_endpoints"
+        private const val PENDING_CLIENT = "pending_client"
         private const val TOOLS = "tools"
         private const val SERVER = "server"
         private const val INSTRUCTIONS = "instructions"

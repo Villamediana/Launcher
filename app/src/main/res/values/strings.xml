@@ -342,4 +342,5 @@
     <string name="assist_confirm_secret">Send a saved secret? (%1$s)</string>
     <string name="assist_confirm_yes">Send</string>
     <string name="assist_confirm_no">Don\'t send</string>
+    <string name="assist_no_answer">I couldn\'t finish this one — try asking again, maybe more simply.</string>
 </resources>

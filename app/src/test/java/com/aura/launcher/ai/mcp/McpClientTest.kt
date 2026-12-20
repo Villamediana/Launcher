@@ -85,6 +85,20 @@ class McpClientTest {
         assertTrue(forced.contains(true))
     }
 
+    @Test fun aServerThatForgotTheSessionWith400IsReopened() = runBlocking {
+        val client = McpClient({ server.url("/mcp").toString() }, { "t" })
+        server.enqueue(json("""{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"x"}}}""").setHeader("Mcp-Session-Id", "a"))
+        server.enqueue(accepted)
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"jsonrpc":"2.0","error":{"code":-32000,"message":"no valid session"},"id":null}"""))
+        server.enqueue(json("""{"jsonrpc":"2.0","id":3,"result":{"serverInfo":{"name":"x"}}}""").setHeader("Mcp-Session-Id", "b"))
+        server.enqueue(accepted)
+        server.enqueue(json("""{"jsonrpc":"2.0","id":4,"result":{"tools":[]}}"""))
+        client.connect()
+        assertEquals(0, client.tools().size)
+        repeat(5) { server.takeRequest() }
+        assertEquals("b", server.takeRequest().getHeader("Mcp-Session-Id"))
+    }
+
     @Test fun toolErrorsComeBackAsResultsNotExceptions() {
         val r = McpClient.resultOf(Json.parseToJsonElement("""{"content":[{"type":"text","text":"número sem WhatsApp"}],"isError":true}""").jsonObject)
         assertTrue(r.isError)

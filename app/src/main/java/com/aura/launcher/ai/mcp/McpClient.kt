@@ -189,7 +189,8 @@ class McpClient(
             r.header("Mcp-Session-Id")?.let { session = it }
             when {
                 r.code == 401 -> throw McpError("o servidor recusou o acesso (entre de novo)", 401)
-                r.code == 404 && session != null -> throw McpError("sessão expirada", 404)
+                // 404 is the spec's "session gone"; older servers say 400 — either way nothing ran.
+                (r.code == 404 || r.code == 400) && session != null -> throw McpError("sessão expirada", 404)
                 r.code == 202 || expectId == null -> JsonObject(emptyMap())
                 !r.isSuccessful -> throw McpError("HTTP ${r.code}", r.code)
                 else -> withContext(Dispatchers.IO) { read(r, expectId) }

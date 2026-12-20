@@ -318,4 +318,5 @@
     <string name="assist_confirm_secret">¿Enviar un secreto guardado? (%1$s)</string>
     <string name="assist_confirm_yes">Enviar</string>
     <string name="assist_confirm_no">No enviar</string>
+    <string name="assist_no_answer">No pude terminar esta — inténtalo de nuevo, quizá de forma más simple.</string>
 </resources>

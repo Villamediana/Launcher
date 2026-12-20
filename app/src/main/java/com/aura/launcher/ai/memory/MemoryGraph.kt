@@ -172,10 +172,13 @@ class MemoryGraph(
             me?.let { add(describe(g, it)) }
             hits.forEach { add(describe(g, it)) }
         }
+        // Each line has a fair share, so one long line never pushes the others (or everything) out.
+        val share = maxOf(200, maxChars / lines.size.coerceAtLeast(1))
         val out = StringBuilder()
         for (l in lines) {
-            if (out.length + l.length > maxChars) break
-            out.append(l).append('\n')
+            val cut = if (l.length > share) l.take(share - 1) + "…" else l
+            if (out.length + cut.length > maxChars) continue
+            out.append(cut).append('\n')
         }
         return out.toString().trim()
     }
@@ -195,7 +198,8 @@ class MemoryGraph(
     }
 
     private fun rank(g: Graph, query: String): List<MemNode> {
-        val words = norm(query).split(Regex("[^a-z0-9@+._-]+")).filter { it.length >= 3 && it !in STOP }.toSet()
+        // "Ana." at the end of a sentence is still "ana" (dots and dashes only count inside a word: a.b@c.com, +55-11).
+        val words = norm(query).split(Regex("[^a-z0-9@+._-]+")).map { it.trim('.', '_', '-', '+', '@') }.filter { it.length >= 3 && it !in STOP }.toSet()
         if (words.isEmpty()) return emptyList()
         return g.nodes.map { n ->
             val names = (listOf(n.name) + n.aliases).map(::norm)

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -346,7 +347,11 @@ class Assistant(
             }
 
             val calls = reply.calls
-            if (calls.isEmpty()) return
+            if (calls.isEmpty()) {
+                // Cut off before writing anything (all of it went to thinking): say so, never a blank card.
+                if (_state.value.turns.lastOrNull()?.answer.isNullOrBlank()) edit { it.copy(error = res.getString(com.aura.launcher.R.string.assist_no_answer)) }
+                return
+            }
             _state.update { it.copy(working = Working.ACTING) }
             var allFinal = true
             var onlyQuiet = true
@@ -386,6 +391,8 @@ class Assistant(
             if (onlyQuiet) { if (reply.text.isNotBlank()) return else return@repeat }
             if (allFinal && (reply.text.isNotBlank() || !searched)) return
         }
+        // Every round used up and still working: say it stopped, never a blank card.
+        if (_state.value.turns.lastOrNull()?.answer.isNullOrBlank()) edit { it.copy(error = res.getString(com.aura.launcher.R.string.assist_no_answer)) }
     }
 
     /** "[quarta-feira, 3 de dezembro de 2026, 10:41 · America/Sao_Paulo · Vila Mariana, São Paulo]" */
@@ -400,16 +407,18 @@ class Assistant(
     private suspend fun placeName(context: Context): String? {
         cachedPlace?.let { (at, name) -> if (System.currentTimeMillis() - at < PLACE_TTL_MS) return name }
         val location = Locator.lastKnown(context) ?: return null
-        val name = withContext(Dispatchers.IO) {
-            withTimeoutOrNull(2_500) {
-                runCatching {
-                    @Suppress("DEPRECATION")
-                    Geocoder(context, Locale.getDefault()).getFromLocation(location.latitude, location.longitude, 1)
-                        ?.firstOrNull()
-                        ?.let { a -> listOfNotNull(a.subLocality, a.locality ?: a.subAdminArea, a.adminArea, a.countryCode).distinct().joinToString(", ") }
-                }.getOrNull()
-            }
-        } ?: String.format(Locale.US, "%.3f, %.3f", location.latitude, location.longitude)
+        // The geocoder blocks and ignores cancellation: it runs on its own, and the
+        // question waits for it at most 2.5 s (a late answer still fills the cache).
+        val lookup = CoroutineScope(Dispatchers.IO).async {
+            runCatching {
+                @Suppress("DEPRECATION")
+                Geocoder(context, Locale.getDefault()).getFromLocation(location.latitude, location.longitude, 1)
+                    ?.firstOrNull()
+                    ?.let { a -> listOfNotNull(a.subLocality, a.locality ?: a.subAdminArea, a.adminArea, a.countryCode).distinct().joinToString(", ") }
+            }.getOrNull()?.also { cachedPlace = System.currentTimeMillis() to it }
+        }
+        val name = withTimeoutOrNull(2_500) { lookup.await() }
+            ?: String.format(Locale.US, "%.3f, %.3f", location.latitude, location.longitude)
         cachedPlace = System.currentTimeMillis() to name
         return name
     }

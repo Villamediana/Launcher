@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
@@ -119,9 +120,13 @@ fun AssistScreen(
     onHold: (Boolean) -> Unit = {},
     /** The answer to [AssistState.confirm]. */
     onConfirm: (Boolean) -> Unit = {},
+    /** Stops listening without sending anything (the person chose to write instead). */
+    onCancelTalking: () -> Unit = {},
 ) {
     val colors = Aura.colors
     var typing by remember { mutableStateOf(false) }
+    // What was already heard when the person switched to writing: it carries over.
+    var draft by remember { mutableStateOf("") }
     val hasCard = state.turns.isNotEmpty() || notReady
     val scrim by animateFloatAsState(if (hasCard) 0.32f else 0.12f, tween(260), label = "scrim")
 
@@ -172,7 +177,7 @@ fun AssistScreen(
                 )
             }
             if (typing && !notReady) {
-                TypeBar(onSend = { onSend(it); typing = false }, onVoice = { typing = false; onTalk() })
+                TypeBar(initial = draft, onSend = { onSend(it); typing = false; draft = "" }, onVoice = { typing = false; draft = ""; onTalk() })
             } else {
                 Pill(
                     ear = ear,
@@ -180,7 +185,8 @@ fun AssistScreen(
                     onTalk = onTalk,
                     onStopTalking = onStopTalking,
                     onHold = onHold,
-                    onType = { typing = true; onStartTyping() },
+                    onType = { draft = ""; typing = true; onStartTyping() },
+                    onWrite = { heard -> onCancelTalking(); draft = heard; typing = true; onStartTyping() },
                 )
             }
         }
@@ -195,9 +201,12 @@ private fun Pill(
     onStopTalking: () -> Unit,
     onHold: (Boolean) -> Unit,
     onType: () -> Unit,
+    /** From listening straight to writing, with what was heard so far. */
+    onWrite: (String) -> Unit,
 ) {
     val colors = Aura.colors
     val ink = colors.ink
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val paper = colors.paper
     val now by rememberUpdatedState(Triple(ear, working, Triple(onTalk, onStopTalking, onHold)))
     var pressed by remember { mutableStateOf(false) }
@@ -239,8 +248,13 @@ private fun Pill(
     ) {
         when {
             ear.listening -> {
-                Spacer(Modifier.width(14.dp))
-                Waves(level = ear.level, color = paper, modifier = Modifier.width(132.dp).height(28.dp))
+                // Rather write? The pencil stops listening and opens the keyboard, keeping what was heard.
+                RoundButton(Icons.Rounded.Edit, stringResource(R.string.assist_type), paper.copy(alpha = 0.75f), Color.Transparent) {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onWrite(ear.partial)
+                }
+                Spacer(Modifier.width(4.dp))
+                Waves(level = ear.level, color = paper, modifier = Modifier.width(120.dp).height(28.dp))
                 Spacer(Modifier.width(8.dp))
                 // Sends now; without it, a pause after speaking also sends.
                 RoundButton(Icons.Rounded.ArrowUpward, stringResource(R.string.assist_send), ink, paper, onStopTalking)
@@ -264,7 +278,10 @@ private fun Pill(
                 Spacer(Modifier.width(16.dp))
             }
             else -> {
-                RoundButton(Icons.Rounded.Keyboard, stringResource(R.string.assist_type), paper.copy(alpha = 0.7f), Color.Transparent, onType)
+                RoundButton(Icons.Rounded.Edit, stringResource(R.string.assist_type), paper.copy(alpha = 0.7f), Color.Transparent) {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onType()
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -347,9 +364,10 @@ private fun Breathing(color: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun TypeBar(onSend: (String) -> Unit, onVoice: () -> Unit) {
+private fun TypeBar(initial: String = "", onSend: (String) -> Unit, onVoice: () -> Unit) {
     val colors = Aura.colors
-    var text by remember { mutableStateOf("") }
+    // The cursor at the end of what was heard, ready to fix or finish it.
+    var text by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial, androidx.compose.ui.text.TextRange(initial.length))) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(
@@ -362,22 +380,22 @@ private fun TypeBar(onSend: (String) -> Unit, onVoice: () -> Unit) {
             .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
     ) {
         Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            if (text.isEmpty()) Text(stringResource(R.string.assist_type_hint), style = MaterialTheme.typography.bodyLarge, color = colors.inkFaint)
+            if (text.text.isEmpty()) Text(stringResource(R.string.assist_type_hint), style = MaterialTheme.typography.bodyLarge, color = colors.inkFaint)
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
                 cursorBrush = SolidColor(colors.accent),
                 maxLines = 4,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend(text) }),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                keyboardActions = KeyboardActions(onSend = { if (text.text.isNotBlank()) onSend(text.text) }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         }
-        if (text.isBlank()) {
+        if (text.text.isBlank()) {
             RoundButton(Icons.Rounded.Mic, stringResource(R.string.assist_tap_to_talk), colors.ink, Color.Transparent, onVoice)
         } else {
-            RoundButton(Icons.Rounded.ArrowUpward, stringResource(R.string.assist_send), colors.paper, colors.ink) { onSend(text) }
+            RoundButton(Icons.Rounded.ArrowUpward, stringResource(R.string.assist_send), colors.paper, colors.ink) { onSend(text.text) }
         }
     }
 }

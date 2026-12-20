@@ -62,6 +62,22 @@ class MemoryGraphTest {
         assertFalse(java.io.File(dir.root, "memory/graph.json").readText().contains("hunter2"))
     }
 
+    @Test fun aNameAtTheEndOfASentenceStillMatches() {
+        val m = graph()
+        m.remember("Ana", "mora em Campinas", "person")
+        assertTrue(m.context("manda o endereço para a Ana.").contains("Campinas"))
+    }
+
+    @Test fun aLongSelfLineNeverEmptiesTheNote() {
+        val m = graph()
+        repeat(8) { m.remember("me", "fato comprido número $it " + "x".repeat(380)) }
+        m.remember("Ana", "mora em Campinas", "person")
+        val ctx = m.context("e a Ana?")
+        assertTrue(ctx.isNotEmpty())
+        assertTrue(ctx.contains("Campinas"))
+        assertTrue(ctx.length <= 1_500)
+    }
+
     @Test fun forgetsFactsOrWholeThings() {
         val m = graph()
         m.remember("Ana", "mora em Campinas", "person", listOf("sister of" to "me"))
