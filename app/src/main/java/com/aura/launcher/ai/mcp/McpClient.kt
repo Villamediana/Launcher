@@ -64,6 +64,9 @@ class McpClient(
     private var info: McpServerInfo? = null
     private var ids = 0L
 
+    /** A session the server forgot was opened again: it may have restarted with other tools. */
+    var onNewSession: (() -> Unit)? = null
+
     /** Opens the session if needed; who the server is. */
     suspend fun connect(): McpServerInfo = lock.withLock { ensure() }
 
@@ -134,7 +137,7 @@ class McpClient(
             // The server forgot the session (restart, idle reaper): one new one.
             if (e.status != 404 || session == null) throw e
             lock.withLock { reset(); ensure() }
-            send(method, params, retry = true)
+            send(method, params, retry = true).also { onNewSession?.invoke() }
         }
     }
 

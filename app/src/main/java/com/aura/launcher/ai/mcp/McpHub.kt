@@ -59,7 +59,10 @@ class McpHub(
     val state: StateFlow<McpState> = _state.asStateFlow()
     private val tokenLock = Mutex()
 
-    val client = McpClient(url = { _state.value.url }, token = ::bearer, clientVersion = clientVersion)
+    val client = McpClient(url = { _state.value.url }, token = ::bearer, clientVersion = clientVersion).also {
+        // New session = maybe a restarted server with new tools: fetch the list again.
+        it.onNewSession = { refreshTools() }
+    }
 
     /** The server's own notes for the model (how to use its tools). */
     val instructions: String get() = prefs.getString(INSTRUCTIONS, "").orEmpty()
@@ -295,7 +298,7 @@ class McpHub(
         private const val INSTRUCTIONS = "instructions"
         private const val DISABLED = "disabled"
         private const val REFRESHED = "refreshed"
-        private const val STALE_MS = 6 * 60 * 60 * 1000L
+        private const val STALE_MS = 30 * 60 * 1000L
         private const val MAX_INSTRUCTIONS = 4_000
     }
 }

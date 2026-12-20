@@ -67,6 +67,8 @@ class McpClientTest {
     @Test fun expiredSessionIsReopenedOnceAnd401AsksForAFreshToken() = runBlocking {
         val forced = ArrayList<Boolean>()
         val client = McpClient({ server.url("/mcp").toString() }, { f -> forced += f; if (f) "new" else "old" })
+        var reopened = 0
+        client.onNewSession = { reopened++ }
         server.enqueue(json("""{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"x"}}}""").setHeader("Mcp-Session-Id", "a"))
         server.enqueue(accepted)
         server.enqueue(MockResponse().setResponseCode(404)) // the server forgot session "a"
@@ -83,6 +85,7 @@ class McpClientTest {
         assertEquals("b", retried.getHeader("Mcp-Session-Id"))
         assertEquals("Bearer new", server.takeRequest().getHeader("Authorization"))
         assertTrue(forced.contains(true))
+        assertEquals(1, reopened) // told once, so the hub fetches the tools again
     }
 
     @Test fun aServerThatForgotTheSessionWith400IsReopened() = runBlocking {
