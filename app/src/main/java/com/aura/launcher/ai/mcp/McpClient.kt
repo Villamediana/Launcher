@@ -130,15 +130,24 @@ class McpClient(
     }
 
     private suspend fun request(method: String, params: JsonObject?): JsonObject {
-        lock.withLock { ensure() }
-        return try {
-            send(method, params, retry = true)
-        } catch (e: McpError) {
-            // The server forgot the session (restart, idle reaper): one new one.
-            if (e.status != 404 || session == null) throw e
-            lock.withLock { reset(); ensure() }
-            send(method, params, retry = true).also { onNewSession?.invoke() }
+        // The session this request goes with, read under the lock: never one that
+        // another request is just replacing (that went out with none and failed).
+        var sid = lock.withLock { ensure(); session }
+        var opened = false
+        repeat(MAX_REOPEN) {
+            try {
+                return send(method, params, retry = true, sid = sid).also { if (opened) onNewSession?.invoke() }
+            } catch (e: McpError) {
+                // The server forgot the session (restart, idle reaper). Open a new one —
+                // unless another request already did: then use that one.
+                if (e.status != 404) throw e
+                sid = lock.withLock {
+                    if (session == sid) { reset(); ensure(); opened = true }
+                    session
+                }
+            }
         }
+        return send(method, params, retry = true, sid = sid).also { if (opened) onNewSession?.invoke() }
     }
 
     private suspend fun notify(method: String) {
@@ -146,7 +155,7 @@ class McpClient(
         post(body, expectId = null, retryAuth = true)
     }
 
-    private suspend fun send(method: String, params: JsonObject?, retry: Boolean): JsonObject {
+    private suspend fun send(method: String, params: JsonObject?, retry: Boolean, sid: String? = session): JsonObject {
         val id = synchronized(this) { ++ids }
         val body = buildJsonObject {
             put("jsonrpc", "2.0")
@@ -154,13 +163,13 @@ class McpClient(
             put("method", method)
             if (params != null) put("params", params)
         }
-        val message = post(body, expectId = id, retryAuth = retry) ?: throw McpError("$method: no answer")
+        val message = post(body, expectId = id, retryAuth = retry, sid = sid) ?: throw McpError("$method: no answer")
         (message["error"] as? JsonObject)?.let { e -> throw McpError(e.s("message") ?: "error ${e["code"]}") }
         return message["result"] as? JsonObject ?: JsonObject(emptyMap())
     }
 
     /** One POST. Returns the JSON-RPC answer with [expectId], or null for a notification. */
-    private suspend fun post(body: JsonObject, expectId: Long?, retryAuth: Boolean, forceToken: Boolean = false): JsonObject? {
+    private suspend fun post(body: JsonObject, expectId: Long?, retryAuth: Boolean, forceToken: Boolean = false, sid: String? = session): JsonObject? {
         val target = url().trim()
         if (!target.startsWith("https://") && !target.startsWith("http://")) throw McpError("endereço do MCP inválido")
         val bearer = token(forceToken)
@@ -170,30 +179,31 @@ class McpClient(
             .header("Accept", "application/json, text/event-stream")
             .apply {
                 if (bearer != null) header("Authorization", "Bearer $bearer")
-                session?.let { header("Mcp-Session-Id", it) }
+                sid?.let { header("Mcp-Session-Id", it) }
                 if (initialized) header("MCP-Protocol-Version", protocol)
             }
             .build()
         val call = http.newCall(request)
         // Cancelled question: the read stops too, not only the wait for headers.
         val stop = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion { if (it != null) call.cancel() }
-        try { return exchange(call, body, expectId, retryAuth) } finally { stop?.dispose() }
+        try { return exchange(call, body, expectId, retryAuth, sid) } finally { stop?.dispose() }
     }
 
-    private suspend fun exchange(call: Call, body: JsonObject, expectId: Long?, retryAuth: Boolean): JsonObject? {
+    private suspend fun exchange(call: Call, body: JsonObject, expectId: Long?, retryAuth: Boolean, sid: String?): JsonObject? {
         val response = call.await()
         // Only a 401 is sent again (with a fresh token): the server did nothing then.
         // Anything else is never repeated — a repeated tools/call could send a message twice.
         if (response.code == 401 && retryAuth) {
             response.close()
-            return post(body, expectId, retryAuth = false, forceToken = true)
+            return post(body, expectId, retryAuth = false, forceToken = true, sid = sid)
         }
         return response.use { r ->
-            r.header("Mcp-Session-Id")?.let { session = it }
+            // Only the answer that opens a session names it: a late answer from the old one never replaces the new.
+            if (sid == null && session == null) r.header("Mcp-Session-Id")?.let { session = it }
             when {
                 r.code == 401 -> throw McpError("o servidor recusou o acesso (entre de novo)", 401)
                 // 404 is the spec's "session gone"; older servers say 400 — either way nothing ran.
-                (r.code == 404 || r.code == 400) && session != null -> throw McpError("sessão expirada", 404)
+                (r.code == 404 || r.code == 400) && sid != null -> throw McpError("sessão do MCP expirou", 404)
                 r.code == 202 || expectId == null -> JsonObject(emptyMap())
                 !r.isSuccessful -> throw McpError("HTTP ${r.code}", r.code)
                 else -> withContext(Dispatchers.IO) { read(r, expectId) }
@@ -237,6 +247,8 @@ class McpClient(
     companion object {
         const val PROTOCOL = "2025-06-18"
         private const val MAX_PAGES = 20
+        /** New sessions one request may open before it gives up. */
+        private const val MAX_REOPEN = 2
         private val JSON_TYPE = "application/json".toMediaType()
         internal val JSON = Json { ignoreUnknownKeys = true }
         val EMPTY_SCHEMA = buildJsonObject { put("type", "object"); putJsonObject("properties") {} }
