@@ -55,6 +55,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Edit
@@ -518,8 +520,8 @@ private fun TurnView(turn: Turn, working: Working?, onOpen: (String) -> Unit, on
             Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 turn.attached.forEach { a ->
-                    if (a.thumb != null) NetImage(a.thumb, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)))
-                    else Chip("📎 ${a.name}")
+                    if (a.thumb != null) PhotoThumb(a.thumb, size = 64.dp)
+                    else FileChip(a.name, null, null)
                 }
             }
         }
@@ -581,26 +583,72 @@ private fun AttachButton(tint: Color, onPick: (AttachKind) -> Unit) {
 /** Photos and files waiting to go with the next question. */
 @Composable
 private fun PendingRow(pending: List<com.aura.launcher.ai.Attachment>, onRemove: (Int) -> Unit) {
-    val colors = Aura.colors
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 4.dp),
     ) {
         pending.forEachIndexed { i, a ->
-            Box {
-                if (a.thumb != null) NetImage(a.thumb, Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)))
-                else Text(
-                    "📎 ${a.name}",
-                    style = MaterialTheme.typography.labelMedium, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 180.dp).clip(RoundedCornerShape(14.dp)).background(colors.surfaceRaised)
-                        .padding(start = 12.dp, end = 30.dp, top = 12.dp, bottom = 12.dp),
-                )
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp).clip(CircleShape).background(colors.ink).clickable { onRemove(i) },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.Close, stringResource(R.string.assist_remove), tint = colors.paper, modifier = Modifier.size(14.dp)) }
-            }
+            if (a.thumb != null) PhotoThumb(a.thumb, onRemove = { onRemove(i) })
+            else FileChip(a.name, a.mime, a.data?.size, onRemove = { onRemove(i) })
         }
+    }
+}
+
+/** A photo going (or gone) with a question. */
+@Composable
+private fun PhotoThumb(thumb: String, size: androidx.compose.ui.unit.Dp = 56.dp, onRemove: (() -> Unit)? = null) {
+    val colors = Aura.colors
+    Box(Modifier.size(size)) {
+        NetImage(
+            thumb,
+            Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).border(1.dp, colors.hairline, RoundedCornerShape(16.dp)),
+        )
+        if (onRemove != null) Box(
+            Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Close, stringResource(R.string.assist_remove), tint = Color.White, modifier = Modifier.size(13.dp)) }
+    }
+}
+
+/** A file going (or gone) with a question: its kind, its name, how big. */
+@Composable
+private fun FileChip(name: String, mime: String?, bytes: Int?, onRemove: (() -> Unit)? = null) {
+    val colors = Aura.colors
+    val ext = name.substringAfterLast('.', "").uppercase().take(4)
+    val icon = when {
+        mime == "application/pdf" || ext == "PDF" -> Icons.Rounded.PictureAsPdf
+        mime?.startsWith("text/") == true || ext in setOf("TXT", "MD", "CSV", "DOC", "DOCX") -> Icons.Rounded.Description
+        else -> Icons.Rounded.InsertDriveFile
+    }
+    val detail = listOfNotNull(
+        ext.ifBlank { null },
+        bytes?.let { if (it >= 1_000_000) "%.1f MB".format(it / 1_000_000.0) else "${maxOf(1, it / 1000)} KB" },
+    ).joinToString(" · ")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .height(56.dp)
+            .widthIn(max = 220.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
+            .padding(start = 8.dp, end = if (onRemove != null) 4.dp else 14.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.paperDeep),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = colors.inkMuted, modifier = Modifier.size(22.dp)) }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(name, style = MaterialTheme.typography.labelLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.labelSmall, color = colors.inkFaint, maxLines = 1)
+        }
+        if (onRemove != null) Box(
+            Modifier.padding(start = 4.dp).size(32.dp).clip(CircleShape).clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.Close, stringResource(R.string.assist_remove), tint = colors.inkMuted, modifier = Modifier.size(18.dp)) }
     }
 }
 

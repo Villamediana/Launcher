@@ -261,6 +261,9 @@ class ScreenShots {
             done = true,
         ))),
         com.aura.launcher.assist.Ear(),
-        pending = listOf(com.aura.launcher.ai.Attachment("contrato.pdf", "application/pdf", byteArrayOf(1))),
+        pending = listOf(
+            com.aura.launcher.ai.Attachment("Contrato de locação 2026.pdf", "application/pdf", ByteArray(1_240_000)),
+            com.aura.launcher.ai.Attachment("notas.txt", "text/plain", ByteArray(3_000), text = "x"),
+        ),
     )
 }
