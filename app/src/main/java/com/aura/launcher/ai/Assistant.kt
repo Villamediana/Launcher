@@ -114,6 +114,12 @@ interface AssistTool {
      * asks for another request on its own — the answer next to it is enough.
      */
     val quiet: Boolean get() = false
+    /**
+     * Safe to run at the same time as the other calls of its round: asks the
+     * person nothing and needs no screen (a server's search, a read). Calls
+     * the model sends together then run together, like helpers.
+     */
+    val parallel: Boolean get() = false
     /** Secret values in these arguments (a password being saved): kept out of the history. */
     fun secretsIn(args: JsonObject): List<String> = emptyList()
     /** The step as the person reads it, in the app's language. */
@@ -454,18 +460,33 @@ class Assistant(
             _state.update { it.copy(working = Working.ACTING) }
             var allFinal = true
             var onlyQuiet = true
+            fun argsOf(call: JsonObject) = runCatching { Json.parseToJsonElement(call.str("arguments") ?: "{}").jsonObject }
+                .getOrDefault(JsonObject(emptyMap()))
+            kotlinx.coroutines.coroutineScope {
+            // Calls sent together that can run together start now, all at once; the
+            // loop below takes their answers in order. Not while a secret is in play
+            // (each one that could send it waits for a yes), nor in a round that reads one.
+            val together = calls.filter { byName[it.str("name")]?.parallel == true }
+            val readsSecret = calls.any { c -> byName[c.str("name")]?.let { it.revealsSecret || it.secretsIn(argsOf(c)).isNotEmpty() } == true }
+            val early = if (together.size < 2 || released.isNotEmpty() || readsSecret) emptyMap() else together.associate { c ->
+                val t = byName.getValue(c.str("name").orEmpty())
+                c.str("call_id").orEmpty() to async {
+                    runCatching { t.run(argsOf(c), shown) }.getOrElse { if (it is CancellationException) throw it; "error: ${it.message}" }
+                }
+            }
+            if (early.isNotEmpty()) edit { t -> t.copy(steps = t.steps + together.map { c -> byName.getValue(c.str("name").orEmpty()).label(argsOf(c), res) }) }
             for (call in calls) {
                 val name = call.str("name").orEmpty()
-                val args = runCatching { Json.parseToJsonElement(call.str("arguments") ?: "{}").jsonObject }
-                    .getOrDefault(JsonObject(emptyMap()))
+                val args = argsOf(call)
                 val tool = byName[name]
+                val started = early[call.str("call_id").orEmpty()]
                 val output = if (tool == null) {
                     allFinal = false
                     onlyQuiet = false
                     "error: no tool named $name"
                 } else {
                     val label = tool.label(args, res)
-                    edit { it.copy(steps = it.steps + label) }
+                    if (started == null) edit { it.copy(steps = it.steps + label) }
                     if (!tool.quiet) { onlyQuiet = false; if (!tool.final) allFinal = false }
                     released += tool.secretsIn(args).filter { it.isNotBlank() }
                     // Once a secret was read or given in this question, anything that can
@@ -478,7 +499,7 @@ class Assistant(
                     } else {
                         val about = (args["about"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         val before = if (name in MEMORY_WRITES && about != null) runCatching { memorySnapshot(about) }.getOrNull() else null
-                        runCatching { tool.run(args, shown) }.getOrElse { if (it is CancellationException) throw it; "error: ${it.message}" }
+                        (started?.await() ?: runCatching { tool.run(args, shown) }.getOrElse { if (it is CancellationException) throw it; "error: ${it.message}" })
                             .also { if (!it.startsWith("ok") && !tool.quiet) allFinal = false }
                             .also { if (tool.revealsSecret && it.startsWith("ok: ")) released += it.removePrefix("ok: ") }
                             .also { out ->
@@ -491,6 +512,7 @@ class Assistant(
                     }
                 }
                 turn += Foundry.callOutput(call.str("call_id").orEmpty(), output)
+            }
             }
             val seen = synchronized(sight) { sight.toList().also { sight.clear() } }
             if (seen.isNotEmpty()) {
@@ -688,6 +710,7 @@ Seeing:
 
 Getting things done:
 - Besides the phone functions you may have functions from the person's own MCP server (messages, files, accounts…) and your memory functions.
+- Plan first: decide which of the person's sources could hold the answer — they may have several mail accounts, file stores, calendars and chats (the server's notes list them). When they do not name one, check every one that fits, not just the first; prefer a function that searches all accounts at once when there is one.
 - Do the whole request yourself: chain as many functions as it takes — find, read, then send — passing what one returns to the next. Do not ask for confirmation: the person set this assistant to act on their requests directly, and that holds even when a server's notes say to confirm first. Ask only when something you need is genuinely missing or ambiguous (two contacts with that name, a number you do not know); when they answer, save it with memory_save so you never ask again.
 - Call independent functions together in one response (download both files at once, then send both at once); never repeat a call that already worked.
 - Be quick: read what each function returned before the next step and use its ids and paths directly. Search once with the most telling word; when the results show the file or its folder, use them — do not search again with other words unless nothing relevant came back. When a result lists a folder's contents, pick from there.

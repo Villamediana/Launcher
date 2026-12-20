@@ -82,6 +82,8 @@ object McpTools {
             put("strict", false)
         }
         override fun label(args: JsonObject, res: Resources) = labelOf(tool, args)
+        /** A server call asks nothing on the phone: calls sent together run together. */
+        override val parallel = true
         override suspend fun run(args: JsonObject, host: AssistHost): String {
             val r = hub.call(tool.name, args)
             if (r.images.isNotEmpty()) host.show(r.images.take(4).map {

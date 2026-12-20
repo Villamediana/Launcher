@@ -245,6 +245,31 @@ class AssistantTest {
         override suspend fun run(args: JsonObject, host: AssistHost): String { got += args; return answer(args) }
     }
 
+    /** "Chegou e-mail hoje?": the two accounts are searched at the same time, like two helpers. */
+    @Test fun callsSentTogetherRunTogether() {
+        server.enqueue(sse(call("gmail_search", "g", """{"q":"hoje"}"""), call("outlook_search_mail", "o", """{"q":"hoje"}"""), done))
+        server.enqueue(sse(*say("Chegaram 2.")))
+        val started = java.util.concurrent.CountDownLatch(2)
+        class Both(override val name: String) : AssistTool {
+            override val definition = Foundry.function(name, "x", JsonObject(emptyMap()), emptyList())
+            override val parallel = true
+            override fun label(args: JsonObject, res: Resources) = name
+            // Answers only once the other one started too: run one after the other, it says so.
+            override suspend fun run(args: JsonObject, host: AssistHost): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                started.countDown()
+                if (started.await(3, java.util.concurrent.TimeUnit.SECONDS)) "1 e-mail" else "one at a time"
+            }
+        }
+        val a = assistant(listOf(Both("gmail_search"), Both("outlook_search_mail")))
+        a.ask("chegou e-mail hoje?", host)
+        val s = waitDone(a)
+        assertEquals(listOf("gmail_search", "outlook_search_mail"), s.turns.single().steps)
+        server.takeRequest()
+        val outputs = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["input"]!!.jsonArray
+            .map { it.jsonObject }.filter { it["type"]!!.jsonPrimitive.content == "function_call_output" }
+        assertEquals(listOf("g" to "1 e-mail", "o" to "1 e-mail"), outputs.map { it["call_id"]!!.jsonPrimitive.content to it["output"]!!.jsonPrimitive.content })
+    }
+
     /** "Find the file and send it to my WhatsApp": one function after the other, no question asked. */
     @Test fun chainsFunctionsWithoutAsking() {
         server.enqueue(sse(call("files_search", "a", """{"q":"contrato"}"""), done))
