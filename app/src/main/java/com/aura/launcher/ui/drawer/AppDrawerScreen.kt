@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aura.launcher.AuraApp
 import com.aura.launcher.apps.AppEntry
@@ -339,8 +341,12 @@ fun AppDrawerScreen(
                     app.appRepository.launchFromTouch(top)
                     keyboard?.hide()
                     onLaunched()
+                } else if (query.isNotBlank()) {
+                    // No app by that name: it was something to look up.
+                    keyboard?.hide()
+                    com.aura.launcher.browser.BrowserActivity.open(context, com.aura.launcher.browser.Address.of(query))
+                    onLaunched()
                 } else {
-                    // No app: hiding the keyboard is the whole of it.
                     keyboard?.hide()
                 }
             },
@@ -382,7 +388,20 @@ fun AppDrawerScreen(
         Spacer(Modifier.height(10.dp))
 
         if (results.isEmpty()) {
-            EmptyState(query = query, modifier = Modifier.fillMaxSize())
+            EmptyState(
+                query = query,
+                onAsk = {
+                    keyboard?.hide()
+                    com.aura.launcher.assist.AssistActivity.ask(context, query)
+                    onLaunched()
+                },
+                onSearch = {
+                    keyboard?.hide()
+                    com.aura.launcher.browser.BrowserActivity.open(context, com.aura.launcher.browser.Address.of(query))
+                    onLaunched()
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
             return@Column
         }
 
@@ -726,20 +745,32 @@ private fun CircleButton(
 }
 
 
+/** No app by that name — which usually means it was never an app that was wanted. */
 @Composable
-private fun EmptyState(query: String, modifier: Modifier = Modifier) {
+private fun EmptyState(query: String, onAsk: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
     val colors = Aura.colors
-    Column(
-        modifier = modifier.padding(horizontal = 34.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    if (query.isBlank()) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.drawer_no_apps), style = MaterialTheme.typography.titleMedium, color = colors.inkMuted)
+        }
+        return
+    }
+    Column(modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Instead(Icons.Rounded.AutoAwesome, stringResource(R.string.drawer_ask, query), onAsk)
+        Instead(Icons.Rounded.Search, stringResource(R.string.drawer_search_web, query), onSearch)
+    }
+}
+
+@Composable
+private fun Instead(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val colors = Aura.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
-        Text(
-            text = if (query.isBlank()) androidx.compose.ui.res.stringResource(com.aura.launcher.R.string.drawer_no_apps)
-            else androidx.compose.ui.res.stringResource(com.aura.launcher.R.string.drawer_no_matches, query),
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.inkMuted,
-        )
+        Icon(icon, null, tint = colors.inkMuted, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

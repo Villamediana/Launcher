@@ -193,6 +193,12 @@ class AssistActivity : ComponentActivity(), AssistHost {
                         onRemoveAttachment = { i -> if (i in pending.indices) pending.removeAt(i) },
                         onUndoMemory = assistant::undoMemory,
                         onOpenFile = ::openFile,
+                        browser = {
+                            com.aura.launcher.browser.BrowserPeek(app.browser) {
+                                com.aura.launcher.browser.BrowserActivity.open(this@AssistActivity)
+                                finish()
+                            }
+                        },
                     )
                     if (camera) CameraSheet(
                         onShot = { b ->
@@ -212,15 +218,26 @@ class AssistActivity : ComponentActivity(), AssistHost {
         assistant.prepare(this)
         // Opened from the "done" notification, or a question still going: show it, do not listen over it.
         val showOnly = intent.getBooleanExtra(EXTRA_SHOW, false) || assistant.working
+        if (savedInstanceState == null && askWritten()) return
         if (savedInstanceState == null && app.ai.config.value.ready && !showOnly) listen()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (!intent.getBooleanExtra(EXTRA_VIA_SESSION, false) && !intent.getBooleanExtra(EXTRA_SHOW, false)) ScreenGrab.clear()
+        if (askWritten()) return
         // The button pressed again while open: listen again.
         if (!intent.getBooleanExtra(EXTRA_SHOW, false)) AssistDraft.typing.value = false
         if (app.ai.config.value.ready && !intent.getBooleanExtra(EXTRA_SHOW, false)) listen()
+    }
+
+    /** Opened with the question already written (from the app search): it goes straight away. */
+    private fun askWritten(): Boolean {
+        val question = written?.takeIf { it.isNotBlank() } ?: return false
+        written = null
+        if (!app.ai.config.value.ready) return false
+        send(question)
+        return true
     }
 
     private fun listen() {
@@ -311,6 +328,19 @@ class AssistActivity : ComponentActivity(), AssistHost {
         const val EXTRA_SHOW = "show"
         /** Opened by the digital-assistant session (the screen behind may have been shared). */
         const val EXTRA_VIA_SESSION = "via_session"
+        /**
+         * The question on its way to the card. Handed over inside the app and
+         * never read from an intent: any app may open this screen, and none
+         * but this one may tell the assistant what to do.
+         */
+        private var written: String? = null
+
+        /** Asks [question] as if it had been typed on the card. */
+        fun ask(context: Context, question: String) {
+            written = question
+            context.startActivity(Intent(context, AssistActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+
         /** All that waits to go with one question, together. */
         private const val MAX_PENDING_BYTES = 25_000_000
     }
