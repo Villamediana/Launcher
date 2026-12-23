@@ -7,13 +7,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
-import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.os.Process
 import android.os.UserHandle
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,15 +46,12 @@ data class AppEntry(
     val user: UserHandle,
     /** `ApplicationInfo.category`, or -1. Android's own idea of what this is. */
     val category: Int = -1,
-    /** Invalidates a cached model-written profile when the app updates. */
-    val versionCode: Long = 0L,
     /**
      * User-picked name to show in the launcher, if any.
      *
-     * The real [label] is left as the system reports it: uninstall dialogs,
-     * accessibility labels, and the assistant's screen-reading of another
-     * app's package all need what Android knows the app as. Everything the
-     * user themselves sees goes through [displayLabel].
+     * The real [label] is left as the system reports it: uninstall dialogs
+     * and accessibility labels need what Android knows the app as. Everything
+     * the user themselves sees goes through [displayLabel].
      */
     val alias: String? = null,
 ) {
@@ -114,7 +112,21 @@ class AppRepository(
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) {
-            scope.launch { reload() }
+            reloadSoon()
+        }
+    }
+
+    private var soon: Job? = null
+
+    /**
+     * One reload for a run of changes. The store updating twenty apps at once
+     * says so some sixty times, and each used to read the whole list again.
+     */
+    private fun reloadSoon() {
+        soon?.cancel()
+        soon = scope.launch {
+            delay(SETTLE_MS)
+            reload()
         }
     }
 
@@ -124,9 +136,7 @@ class AppRepository(
         override fun onPackageChanged(p: String?, u: UserHandle?) = trigger()
         override fun onPackagesAvailable(p: Array<out String>?, u: UserHandle?, r: Boolean) = trigger()
         override fun onPackagesUnavailable(p: Array<out String>?, u: UserHandle?, r: Boolean) = trigger()
-        private fun trigger() {
-            scope.launch { reload() }
-        }
+        private fun trigger() = reloadSoon()
     }
 
     fun start() {
@@ -155,37 +165,10 @@ class AppRepository(
         _apps.value = withContext(Dispatchers.IO) { query() }
     }
 
-    /**
-     * Android's own category for a package, plus its version.
-     *
-     * The category is free, accurate metadata that covers every app ever
-     * installed — it is what lets search understand "music" or "maps" before
-     * the model has described anything.
-     */
-    private fun metadataOf(packageName: String): Pair<Int, Long> {
-        val pm = context.packageManager
-        val category = runCatching {
-            pm.getApplicationInfo(packageName, 0).category
-        }.getOrDefault(ApplicationInfo.CATEGORY_UNDEFINED)
-        val version = runCatching {
-            val info = pm.getPackageInfo(packageName, 0)
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                info.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                info.versionCode.toLong()
-            }
-        }.getOrDefault(0L)
-        return category to version
-    }
-
     private fun query(): List<AppEntry> {
         val self = context.packageName
         val aliases = aliasesProvider()
         val result = mutableListOf<AppEntry>()
-        // One lookup per package, not per activity: apps with several launcher
-        // entries would otherwise hit the package manager repeatedly.
-        val metadata = mutableMapOf<String, Pair<Int, Long>>()
 
         val la = launcherApps
         if (la != null) {
@@ -199,15 +182,13 @@ class AppRepository(
                     if (label.isBlank()) continue
                     val pkg = a.componentName.packageName
                     if (pkg == self) continue
-                    val (category, version) = metadata.getOrPut(pkg) { metadataOf(pkg) }
                     val entryKey = "$pkg/${a.componentName.className}"
                     result += AppEntry(
                         label = label,
                         packageName = pkg,
                         className = a.componentName.className,
                         user = user,
-                        category = category,
-                        versionCode = version,
+                        category = a.applicationInfo?.category ?: ApplicationInfo.CATEGORY_UNDEFINED,
                         alias = aliases[entryKey],
                     )
                 }
@@ -227,15 +208,13 @@ class AppRepository(
                 val label = runCatching { r.loadLabel(context.packageManager).toString() }
                     .getOrNull().orEmpty()
                 if (label.isBlank()) continue
-                val (category, version) = metadata.getOrPut(ai.packageName) { metadataOf(ai.packageName) }
                 val entryKey = "${ai.packageName}/${ai.name}"
                 result += AppEntry(
                     label = label,
                     packageName = ai.packageName,
                     className = ai.name,
                     user = me,
-                    category = category,
-                    versionCode = version,
+                    category = ai.applicationInfo?.category ?: ApplicationInfo.CATEGORY_UNDEFINED,
                     alias = aliases[entryKey],
                 )
             }
@@ -248,7 +227,6 @@ class AppRepository(
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayLabel })
     }
 
-    /** Launches [entry], returning false when the activity has gone away. */
     /** [launch], opening out of the point the finger last touched. */
     fun launchFromTouch(entry: AppEntry): Boolean = launch(
         entry,
@@ -260,6 +238,7 @@ class AppRepository(
     @Volatile
     var onLaunched: ((AppEntry) -> Unit)? = null
 
+    /** Launches [entry], returning false when the activity has gone away. */
     fun launch(
         entry: AppEntry,
         sourceBounds: android.graphics.Rect? = null,
@@ -337,36 +316,6 @@ class AppRepository(
     }
 
     /** Starts one of [shortcutsFor]'s entries. False when the app withdrew it. */
-    @Volatile private var everyShortcut: Pair<Long, List<Pair<AppShortcut, String>>>? = null
-
-    /**
-     * Every shortcut every app publishes, with the app's name — what the
-     * universal search looks through. Read once a minute at most: it is a
-     * binder call per profile, and the search runs on each keystroke.
-     */
-    fun allShortcuts(now: Long = System.currentTimeMillis()): List<Pair<AppShortcut, String>> {
-        everyShortcut?.let { (at, list) -> if (now - at < SHORTCUT_CACHE_MS) return list }
-        val la = launcherApps ?: return emptyList()
-        if (!runCatching { la.hasShortcutHostPermission() }.getOrDefault(false)) return emptyList()
-        val labels = _apps.value.associate { it.packageName to it.displayLabel }
-        val users = _apps.value.map { it.user }.distinct()
-        val query = LauncherApps.ShortcutQuery().setQueryFlags(
-            LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
-                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
-                LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
-        )
-        val found = users.flatMap { user ->
-            runCatching { la.getShortcuts(query, user) }.getOrNull().orEmpty()
-        }.filter { it.isEnabled && it.`package` in labels }.mapNotNull { info ->
-            val label = (info.shortLabel ?: info.longLabel)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-                ?: return@mapNotNull null
-            AppShortcut(id = info.id, packageName = info.`package`, label = label, user = info.userHandle) to
-                labels.getValue(info.`package`)
-        }.distinctBy { it.first.packageName + "/" + it.first.label.lowercase() }
-        everyShortcut = now to found
-        return found
-    }
-
     fun launchShortcut(shortcut: AppShortcut, sourceBounds: android.graphics.Rect? = null): Boolean {
         val la = launcherApps ?: return false
         return runCatching {
@@ -431,6 +380,8 @@ class AppRepository(
          * scrolls has stopped being a shortcut to anything.
          */
         const val MAX_SHORTCUTS = 8
-        const val SHORTCUT_CACHE_MS = 60_000L
+
+        /** How long the package changes have to stop for before the list is read. */
+        const val SETTLE_MS = 600L
     }
 }

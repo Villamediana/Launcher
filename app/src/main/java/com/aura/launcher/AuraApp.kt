@@ -57,9 +57,10 @@ class AuraApp : Application() {
         com.aura.launcher.ai.mcp.McpHub(this, scope, clientVersion = BuildConfig.VERSION_NAME)
     }
 
-    /** What the assistant remembers between conversations (on the phone only). */
     /** One assistant for the whole app: a question keeps going when its card closes. */
     val assistant: com.aura.launcher.ai.Assistant by lazy { com.aura.launcher.ai.Assistant(this, scope) }
+
+    /** What the assistant remembers between conversations (on the phone only). */
     val memory: com.aura.launcher.ai.memory.MemoryGraph by lazy {
         com.aura.launcher.ai.memory.MemoryGraph(java.io.File(filesDir, "memory/graph.json"), com.aura.launcher.ai.VaultSealer)
     }
@@ -135,9 +136,11 @@ class AuraApp : Application() {
         scope.launch { gestures.load() }
         scope.launch {
             combine(appRepository.apps, settingsRepository.usage) { apps, usage ->
+                val now = semanticIndex.value
+                if (now.isOf(apps)) now.withUsage(usage)
                 // Normalising names and building trigram sets is CPU work; off
                 // the main dispatcher so it never competes with opening the drawer.
-                withContext(Dispatchers.Default) { SemanticIndex(apps, usage) }
+                else withContext(Dispatchers.Default) { SemanticIndex(apps, usage) }
             }.collect { semanticIndex.value = it }
         }
 

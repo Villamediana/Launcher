@@ -22,18 +22,27 @@ enum class MatchKind { EXACT, PREFIX, WORD, FUZZY, SEMANTIC }
  * Matching stays a pure string operation so the field can respond on every
  * keystroke.
  */
-class SemanticIndex(
+class SemanticIndex private constructor(
     private val apps: List<AppEntry>,
-    private val usage: Map<String, Int> = emptyMap(),
-) {
-
-    private val trigrams: Map<String, Set<String>> =
-        apps.associate { it.key to trigramsOf(it.normalized) }
-
+    private val usage: Map<String, Int>,
+    private val trigrams: Map<String, Set<String>>,
     /** Every semantic word known for an app: its category's. */
-    private val semanticWords: Map<String, Set<String>> = apps.associate { app ->
-        app.key to CategoryWords.of(app.category).toSet()
-    }
+    private val semanticWords: Map<String, Set<String>>,
+) {
+    constructor(apps: List<AppEntry>, usage: Map<String, Int> = emptyMap()) : this(
+        apps, usage,
+        trigrams = apps.associate { it.key to trigramsOf(it.normalized) },
+        semanticWords = apps.associate { it.key to CategoryWords.of(it.category).toSet() },
+    )
+
+    /**
+     * The same apps with new counts. Every app opened changes a count, and
+     * none changes a name: what was worked out from the names is kept.
+     */
+    fun withUsage(usage: Map<String, Int>) = SemanticIndex(apps, usage, trigrams, semanticWords)
+
+    /** True when this was built from exactly [list]. */
+    fun isOf(list: List<AppEntry>) = apps === list
 
     private val maxUsage: Int = usage.values.maxOrNull() ?: 0
 
@@ -129,7 +138,7 @@ class SemanticIndex(
         search(query, limit = 1).firstOrNull()?.takeIf { it.score >= minScore }?.entry
 
     /**
-     * How well the query matches what the model said this app is for.
+     * How well the query matches what kind of app this is.
      *
      * Capped below an exact lexical hit so typing a real app name always wins:
      * "Gmail" must open Gmail even though half a dozen apps are described with
@@ -139,7 +148,7 @@ class SemanticIndex(
         val words = semanticWords[app.key].orEmpty()
         if (words.isEmpty()) return 0f
 
-        // Whole-phrase hit: the model wrote "rede social" and that is what was typed.
+        // Whole-phrase hit: "rede social" is one of the words, and that is what was typed.
         if (query.length >= 3 && words.any { it == query }) return 0.80f
         if (query.length >= 4 && words.any { it.contains(query) || query.contains(it) }) {
             return 0.72f

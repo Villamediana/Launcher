@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 class SemanticIndexTest {
 
     private fun entry(label: String, pkg: String, category: Int = -1) =
-        AppEntry(label, pkg, "$pkg.MainActivity", Process.myUserHandle(), category, 1L)
+        AppEntry(label, pkg, "$pkg.MainActivity", Process.myUserHandle(), category)
 
     private val apps = listOf(
         entry("WhatsApp", "com.whatsapp", ApplicationInfo.CATEGORY_SOCIAL),
@@ -94,5 +94,13 @@ class SemanticIndexTest {
         val ranked = SemanticIndex(apps, usage).search("", limit = 2)
         assertEquals("Spotify", ranked[0].entry.label)
         assertEquals("WhatsApp", ranked[1].entry.label)
+    }
+
+    @Test
+    fun `new counts change the order without rereading the names`() {
+        val counted = SemanticIndex(apps).withUsage(mapOf(apps[1].key to 9))
+        assertTrue(counted.isOf(apps))
+        assertEquals(apps[1], counted.search("", limit = 1).single().entry)
+        assertEquals("com.whatsapp", counted.resolve("whats")?.packageName)
     }
 }

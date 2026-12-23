@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
@@ -127,6 +128,8 @@ class SettingsRepository(
                 line.substring(0, i) to n
             }.toMap()
         }
+        // The file is one: any switch in Settings emits here too.
+        .distinctUntilChanged()
 
     /**
      * User-picked display names by app key.
