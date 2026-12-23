@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -63,6 +65,29 @@ class AuraApp : Application() {
     /** What the assistant remembers between conversations (on the phone only). */
     val memory: com.aura.launcher.ai.memory.MemoryGraph by lazy {
         com.aura.launcher.ai.memory.MemoryGraph(java.io.File(filesDir, "memory/graph.json"), com.aura.launcher.ai.VaultSealer)
+    }
+
+    private val browserMade = lazy {
+        com.aura.launcher.browser.BrowserHub(this, scope).also { hub ->
+            // The assistant is done: the tab it was working in may rest.
+            scope.launch { assistant.state.map { it.working == null }.distinctUntilChanged().collect { if (it) hub.release() } }
+        }
+    }
+
+    /** The browser inside the launcher: its tabs and logins, for the person and the assistant alike. Costs nothing until opened. */
+    val browser: com.aura.launcher.browser.BrowserHub by browserMade
+
+    /** The page in the browser, if the browser is on the screen. */
+    suspend fun browserPage(): String? {
+        if (!browserMade.isInitialized()) return null
+        return withContext(Dispatchers.Main.immediate) {
+            browser.current?.takeUnless { browser.window == null || it.blank }?.let { "${it.name} (${com.aura.launcher.browser.Address.host(it.url)})" }
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (browserMade.isInitialized()) browser.trim(level)
     }
 
     /** Which app this place and hour usually call for. Learned on the phone only. */

@@ -94,8 +94,8 @@ object Attachments {
     }
 
     /** A picture taken by the assistant (its camera, the screen). */
-    fun fromBitmap(name: String, bitmap: Bitmap): Attachment {
-        val big = fit(bitmap, MAX_SIDE)
+    fun fromBitmap(name: String, bitmap: Bitmap, maxSide: Int = MAX_SIDE): Attachment {
+        val big = fit(bitmap, maxSide)
         val small = fit(bitmap, THUMB_SIDE)
         return Attachment(name, "image/jpeg", jpeg(big, 85), thumb = "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(jpeg(small, 75)))
     }

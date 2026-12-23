@@ -180,7 +180,7 @@ class AppRepository(
                     val label = runCatching { a.label?.toString() }.getOrNull().orEmpty()
                     if (label.isBlank()) continue
                     val pkg = a.componentName.packageName
-                    if (pkg == self) continue
+                    if (pkg == self && a.componentName.className != BROWSER) continue
                     val entryKey = "$pkg/${a.componentName.className}"
                     result += AppEntry(
                         label = label,
@@ -203,7 +203,7 @@ class AppRepository(
             val me = Process.myUserHandle()
             for (r in resolved) {
                 val ai = r.activityInfo ?: continue
-                if (ai.packageName == self) continue
+                if (ai.packageName == self && ai.name != BROWSER) continue
                 val label = runCatching { r.loadLabel(context.packageManager).toString() }
                     .getOrNull().orEmpty()
                 if (label.isBlank()) continue
@@ -371,6 +371,9 @@ class AppRepository(
 
     private companion object {
         const val TAG = "AppRepository"
+
+        /** The one screen of our own that is an app to the person. */
+        val BROWSER: String = com.aura.launcher.browser.BrowserActivity::class.java.name
 
         /**
          * The most an app's shortcuts may ever take, whatever the setting says.

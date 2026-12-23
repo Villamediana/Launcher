@@ -137,6 +137,8 @@ fun AssistScreen(
     onUndoMemory: (Int, Int) -> Unit = { _, _ -> },
     /** Opens an attached file in the app made for it. */
     onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
+    /** The page the assistant is working on, for the question that took it there. */
+    browser: @Composable () -> Unit = {},
 ) {
     // Pictures opened big, over everything.
     var viewer by remember { mutableStateOf<Pair<List<Viewable>, Int>?>(null) }
@@ -183,6 +185,7 @@ fun AssistScreen(
                     onUndoMemory = onUndoMemory,
                     onView = onView,
                     onOpenFile = onOpenFile,
+                    browser = browser,
                     modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp),
                 )
             }
@@ -478,6 +481,7 @@ private fun AnswerCard(
     onUndoMemory: (Int, Int) -> Unit = { _, _ -> },
     onView: (List<Viewable>, Int) -> Unit = { _, _ -> },
     onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
+    browser: @Composable () -> Unit,
     modifier: Modifier,
 ) {
     val colors = Aura.colors
@@ -534,6 +538,7 @@ private fun AnswerCard(
                                 TurnView(
                                     turn, working = if (i == state.turns.lastIndex) state.working else null, fresh = i == state.turns.lastIndex && !turn.done,
                                     onOpen = onOpen, onView = onView, onOpenFile = onOpenFile, onUndoMemory = { j -> onUndoMemory(i, j) },
+                                    browser = browser.takeIf { turn.browsed && i == state.turns.lastIndex },
                                 )
                             }
                         }
@@ -556,6 +561,7 @@ private fun TurnView(
     onView: (List<Viewable>, Int) -> Unit = { _, _ -> },
     onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
     onUndoMemory: (Int) -> Unit = {},
+    browser: (@Composable () -> Unit)? = null,
 ) {
     val colors = Aura.colors
     Column(Modifier.fillMaxWidth()) {
@@ -581,6 +587,10 @@ private fun TurnView(
         if (turn.steps.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Box(Modifier.appear(fresh)) { StepsPill(turn.steps, active = working != null) }
+        }
+        if (browser != null) {
+            Spacer(Modifier.height(12.dp))
+            browser()
         }
         if (turn.images.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))

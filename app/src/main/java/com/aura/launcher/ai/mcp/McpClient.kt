@@ -1,5 +1,6 @@
 package com.aura.launcher.ai.mcp
 
+import com.aura.launcher.browser.Address
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -171,7 +172,8 @@ class McpClient(
     /** One POST. Returns the JSON-RPC answer with [expectId], or null for a notification. */
     private suspend fun post(body: JsonObject, expectId: Long?, retryAuth: Boolean, forceToken: Boolean = false, sid: String? = session): JsonObject? {
         val target = url().trim()
-        if (!target.startsWith("https://") && !target.startsWith("http://")) throw McpError("endereço do MCP inválido")
+        // The token goes along: without encryption only on one's own network.
+        if (!target.startsWith("https://") && !(target.startsWith("http://") && Address.isPrivate(target))) throw McpError("endereço do MCP inválido")
         val bearer = token(forceToken)
         val request = Request.Builder()
             .url(target)

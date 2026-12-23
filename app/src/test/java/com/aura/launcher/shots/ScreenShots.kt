@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
@@ -286,4 +288,40 @@ class ScreenShots {
         b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
         "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray())
     }
+
+    // -- the browser ---------------------------------------------------------
+
+    private fun browser(mode: ThemeMode, name: String, url: String? = null, act: () -> Unit = {}) {
+        rule.mainClock.autoAdvance = false
+        val hub = com.aura.launcher.browser.BrowserHub(app, app.scope)
+        listOf(
+            "https://make.powerautomate.com/environments" to "Início | Power Automate", "https://mail.google.com/mail" to "Gmail",
+            "https://apps.exemplo.com.br/backlog" to "Backlog", "https://github.com" to "GitHub", "https://app.exemplo.com/relatorios" to "Relatórios - Exemplo",
+        ).forEachIndexed { n, (u, t) -> repeat(9 - n) { hub.store.visited(u, t) } }
+        hub.store.pin("https://make.powerautomate.com/environments", "Power Automate", true)
+        hub.open("https://github.com/Villamediana", show = false)
+        hub.open("https://mail.google.com/mail", show = false).title = "Caixa de entrada"
+        hub.open(url.orEmpty())
+        rule.setContent {
+            AuraTheme(mode = mode) {
+                com.aura.launcher.browser.BrowserScreen(hub, inFront = false, question = null, video = null, {}, {}, {}, {}, {}, {})
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        // Nothing here moves for ever: the clock may run while things are tapped.
+        rule.mainClock.autoAdvance = true
+        act()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        save(name)
+    }
+
+    @Test fun browserStartPaper() = browser(ThemeMode.PAPER, "browser-start-paper")
+    @Test fun browserStartDark() = browser(ThemeMode.DARK, "browser-start-dark")
+    @Test fun browserPage() = browser(ThemeMode.LIGHT, "browser-page", "https://github.com/Villamediana")
+    @Test fun browserTyping() = browser(ThemeMode.PAPER, "browser-typing") {
+        rule.onNodeWithText("Pesquise ou digite um endereço").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("e")
+    }
+    @Test fun browserTabs() = browser(ThemeMode.LIGHT, "browser-tabs") { rule.onNodeWithText("3").performClick() }
 }

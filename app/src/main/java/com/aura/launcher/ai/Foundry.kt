@@ -1,6 +1,7 @@
 package com.aura.launcher.ai
 
 import android.util.Log
+import com.aura.launcher.browser.Address
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -122,7 +123,9 @@ object Foundry {
         if (uri.scheme != "https" && uri.scheme != "http") return null
         val host = uri.host ?: return null
         val port = if (uri.port > 0) ":${uri.port}" else ""
-        return "${uri.scheme}://$host$port"
+        // The key goes with every request: in the open only to a machine on one's own network.
+        val scheme = if (uri.scheme == "http" && Address.isPrivate(withScheme)) "http" else "https"
+        return "$scheme://$host$port"
     }
 
     fun cacheStyle(base: String): CacheStyle {

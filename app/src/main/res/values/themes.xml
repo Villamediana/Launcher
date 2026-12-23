@@ -10,6 +10,14 @@
         <item name="android:windowActivityTransitions">true</item>
     </style>
 
+    <!-- The browser: a window of its own, not a pane over the wallpaper. -->
+    <style name="Theme.Aura.Browser" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
     <!-- The assistant: a see-through window over whatever app is in front. -->
     <style name="Theme.Aura.Assist" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>

@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Held only while the assistant works in the browser with the screen off. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The picture chosen for the home screen also becomes the lock screen's. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- The assistant listens only while its pill is open. -->
@@ -76,6 +78,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/network_security"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Aura">
@@ -120,6 +123,26 @@
             </intent-filter>
         </activity>
 
+        <!--
+          The browser: its own place in the drawer and among the recents, so it
+          is opened, pinned to the home screen or given a gesture like any app.
+        -->
+        <activity
+            android:name=".browser.BrowserActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_browser"
+            android:label="@string/browser_title"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.villamediana.launcher.browser"
+            android:windowSoftInputMode="adjustResize"
+            android:hardwareAccelerated="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:theme="@style/Theme.Aura.Browser">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!--
           The assistant. Handling ASSIST is what makes the launcher selectable
           as the phone's digital assistant (Default apps › Digital assistant);

@@ -118,7 +118,8 @@
     <string name="drawer_search_placeholder">Pesquisar…</string>
     <string name="drawer_clear_cd">Limpar</string>
     <string name="drawer_no_apps">Nenhum app encontrado</string>
-    <string name="drawer_no_matches">Nada bate com \"%1$s\"</string>
+    <string name="drawer_ask">Perguntar ao assistente: %1$s</string>
+    <string name="drawer_search_web">Pesquisar na web: %1$s</string>
 
     <!-- ==================== Home / Notifications ==================== -->
     <string name="home_open_drawer_cd">Abrir drawer de apps</string>
@@ -346,4 +347,41 @@
     <string name="tool_look">Olhando pela câmera</string>
     <string name="tool_screen">Olhando a tela</string>
     <string name="assist_done_tap">Sua resposta está pronta — toque para ver</string>
+
+    <!-- The browser. -->
+    <string name="browser_title">Navegador</string>
+    <string name="browser_type">Pesquise ou digite um endereço</string>
+    <string name="browser_assistant">Pedir ao assistente</string>
+    <string name="browser_working">O assistente está mexendo aqui</string>
+    <string name="browser_show">Mostrar</string>
+    <string name="browser_hide">Esconder</string>
+    <string name="browser_reload">Recarregar</string>
+    <string name="browser_more">Mais</string>
+    <string name="browser_forward">Avançar</string>
+    <string name="browser_pin">Fixar no início</string>
+    <string name="browser_unpin">Tirar do início</string>
+    <string name="browser_forget">Remover</string>
+    <string name="browser_find">Procurar na página</string>
+    <string name="browser_desktop">Versão para computador</string>
+    <string name="browser_phone_version">Versão para celular</string>
+    <string name="browser_share">Compartilhar</string>
+    <string name="browser_outside">Abrir em outro navegador</string>
+    <string name="browser_new_tab">Nova aba</string>
+    <string name="browser_close">Fechar</string>
+    <string name="browser_previous">Anterior</string>
+    <string name="browser_next">Próximo</string>
+    <string name="browser_trouble">Esta página não abriu</string>
+    <string name="browser_bad_certificate">O site não conseguiu provar que é ele mesmo</string>
+    <string name="browser_certificate">%1$s usa um certificado próprio. Abrir mesmo assim?</string>
+    <string name="browser_allow">Deixar %1$s usar: %2$s?</string>
+    <string name="browser_camera">câmera</string>
+    <string name="browser_microphone">microfone</string>
+    <string name="browser_location">localização</string>
+    <string name="browser_yes">Sim</string>
+    <string name="browser_no">Não</string>
+    <string name="browser_user">Usuário</string>
+    <string name="browser_password">Senha</string>
+    <string name="browser_no_app">Nenhum app para este link</string>
+    <string name="browser_downloaded">Salvo em Downloads: %1$s</string>
+    <string name="browser_download_failed">Não deu para baixar o arquivo</string>
 </resources>

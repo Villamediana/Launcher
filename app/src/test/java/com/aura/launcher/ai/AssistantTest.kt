@@ -518,4 +518,24 @@ class AssistantTest {
         a.ask("oi", host)
         assertEquals(app.getString(com.aura.launcher.R.string.assist_offline), waitDone(a).turns.single().error)
     }
+
+    /** Going through a system takes many more steps than a question: it is not cut at the usual number. */
+    @Test fun workInTheBrowserMayTakeManySteps() {
+        repeat(24) { server.enqueue(sse(call("browser", "b$it", """{"doing":"passo $it"}"""), done)) }
+        server.enqueue(sse(*say("Relatório baixado.")))
+        val browser = object : AssistTool {
+            override val name = "browser"
+            override val longHaul = true
+            override val definition = Foundry.function(name, "x", JsonObject(emptyMap()), emptyList())
+            override fun label(args: JsonObject, res: Resources) = args["doing"]!!.jsonPrimitive.content
+            override suspend fun run(args: JsonObject, host: AssistHost) = "Página — https://x.com"
+        }
+        val a = assistant(listOf(browser))
+        a.ask("baixa o relatório de torres", host)
+        val turn = waitDone(a).turns.single()
+        assertEquals("Relatório baixado.", turn.answer.trim())
+        assertEquals(24, turn.steps.size)
+        assertTrue(turn.browsed)
+        assertEquals(listOf("explicit", "implicit", "implicit"), List(3) { cacheMode(server.takeRequest().body.readUtf8()) })
+    }
 }

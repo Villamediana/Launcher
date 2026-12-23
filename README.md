@@ -9,7 +9,7 @@ Sem feed, sem barulho — só a sua tela inicial, do jeito que você desenhar. E
 ![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.5-222)
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.7.0-222)
 
 </div>
 
@@ -26,10 +26,11 @@ Cada gesto abre um app, o que você escolher.
 
 - 🏠 **Home clássica** — o relógio grande, a temperatura e os seus favoritos.
 - 🧩 **Widgets que você arrasta** — relógio, música tocando, agenda, notificações e mapa.
-- 🔎 **Gaveta que entende você** — busca tolerante a erro de digitação e acento, índice alfabético na borda, apps ocultos, apelidos e atalhos.
+- 🔎 **Gaveta que entende você** — busca tolerante a erro de digitação e acento, índice alfabético na borda, apps ocultos, apelidos e atalhos. Se não for um app, a mesma busca vira pergunta ao assistente ou pesquisa na web.
 - 🌄 **Papel de parede** — papel ou uma foto sua, tema claro e escuro.
 - 📖 **Tema Papel** — o launcher inteiro como papel de verdade: creme, grão, tinta marrom e letra de livro.
 - 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda e lembra das últimas 3 conversas (com o que fez, as fotos e as fontes) por meia hora. Segure a pílula para falar e solte para mandar, como um walkie-talkie. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular), com dois modelos: um que pensa e um que ouve (gpt-4o-mini-transcribe, ou o reconhecimento do próprio celular).
+- 🌐 **Navegador** — um navegador de verdade dentro do launcher, com abas, sites fixados e downloads. Você entra uma vez nos seus sistemas e o login fica. O assistente usa o mesmo navegador: lê a página, escreve o que precisa e mexe em qualquer tela sozinho, mesmo com tudo fechado; quem quiser ver toca em "Mostrar".
 - 🔌 **MCP** — conecte qualquer servidor MCP (Streamable HTTP) nos Ajustes do assistente: login padrão (OAuth, abre no navegador e volta sozinho) ou token fixo. As ferramentas do servidor viram funções do assistente, cada uma com seu botão liga/desliga (agrupadas, tudo recolhido). Ele encadeia tarefas sozinho, sem pedir aprovação — busca, lê, envia — e só pergunta quando falta algo ou um segredo salvo vai sair do celular.
 - 🧠 **Memória** — o assistente monta um grafo do que aprende (você, pessoas, lugares, contas, preferências e as ligações entre eles), só no celular. A cada pergunta só entra o que tem a ver com ela. Senhas ficam lacradas no keystore do Android.
 - 📍 **Rotinas** — o app do ônibus no ponto, o da catraca no trabalho: o launcher aprende no próprio celular e oferece com um toque.

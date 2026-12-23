@@ -251,7 +251,8 @@ fun AppActionsSheet(
                 onDismiss()
             }
 
-            SheetAction(
+            // The browser is part of the launcher: removing it would remove both.
+            if (entry.packageName != app.packageName) SheetAction(
                 icon = Icons.Outlined.DeleteOutline,
                 label = stringResource(R.string.app_action_uninstall),
                 tint = colors.danger,
