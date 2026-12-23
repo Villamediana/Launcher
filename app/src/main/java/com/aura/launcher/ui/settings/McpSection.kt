@@ -106,7 +106,6 @@ internal fun McpSettings(app: AuraApp) {
             }
         },
     )
-    Hint(stringResource(R.string.mcp_login_hint))
     state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Aura.colors.danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
 
     if (!state.connected) return
@@ -155,7 +154,6 @@ private fun ToolSwitches(app: AuraApp, state: McpState) {
             }
         }
     }
-    Hint(stringResource(R.string.mcp_tools_hint))
 }
 
 @Composable
@@ -223,7 +221,6 @@ internal fun MemorySettings(app: AuraApp) {
             }
         }
     }
-    Hint(stringResource(R.string.memory_hint))
     if (open && graph.nodes.isNotEmpty()) {
         Spacer(Modifier.height(8.dp))
         PrimaryAction(

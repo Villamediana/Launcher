@@ -29,6 +29,7 @@ import kotlin.math.log10
 class CloudVoice(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val onFailed: (Exception) -> Unit = {},
     private val transcribe: suspend (audio: File, mime: String, onDelta: (String) -> Unit) -> String,
 ) : Listener {
 
@@ -134,6 +135,7 @@ class CloudVoice(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Transcription failed", e)
+                onFailed(e)
                 ""
             } finally {
                 _transcribing.value = false

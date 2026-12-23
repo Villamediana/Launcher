@@ -2,8 +2,6 @@ package com.aura.launcher.assist
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -42,7 +40,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,16 +49,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
@@ -130,6 +121,8 @@ fun AssistScreen(
     onClose: () -> Unit,
     /** The person started typing a question: a moment to get ready for it. */
     onStartTyping: () -> Unit = {},
+    /** Enough: the answer stops where it is. */
+    onStop: () -> Unit = {},
     /** The pill is being held down (walkie-talkie) or let go. */
     onHold: (Boolean) -> Unit = {},
     /** The answer to [AssistState.confirm]. */
@@ -229,6 +222,7 @@ fun AssistScreen(
                 Pill(
                     ear = ear,
                     working = state.working,
+                    onStop = onStop,
                     onTalk = onTalk,
                     onStopTalking = onStopTalking,
                     onHold = onHold,
@@ -253,6 +247,7 @@ fun AssistScreen(
 private fun Pill(
     ear: Ear,
     working: Working?,
+    onStop: () -> Unit,
     onTalk: () -> Unit,
     onStopTalking: () -> Unit,
     onHold: (Boolean) -> Unit,
@@ -332,7 +327,14 @@ private fun Pill(
                     style = MaterialTheme.typography.bodyMedium,
                     color = paper,
                 )
-                Spacer(Modifier.width(16.dp))
+                if (working == null) Spacer(Modifier.width(16.dp))
+                else {
+                    Spacer(Modifier.width(8.dp))
+                    RoundButton(Icons.Rounded.Stop, stringResource(R.string.assist_stop), paper, paper.copy(alpha = 0.16f)) {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        onStop()
+                    }
+                }
             }
             else -> {
                 RoundButton(Icons.Rounded.Edit, stringResource(R.string.assist_type), paper.copy(alpha = 0.7f), Color.Transparent) {
@@ -481,9 +483,17 @@ private fun AnswerCard(
     val colors = Aura.colors
     val scroll = androidx.compose.foundation.rememberScrollState()
     val last = state.turns.lastOrNull()
-    // Follows the answer as it is written; a card that only grows to fit.
-    LaunchedEffect(state.turns.size, last?.answer?.length, last?.images?.size, state.confirm, scroll.maxValue) {
-        scroll.animateScrollTo(scroll.maxValue)
+    // Follows the answer as it is written — until the person scrolls up to read,
+    // and again once they are back at the end or ask something else.
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(scroll) {
+        androidx.compose.runtime.snapshotFlow { scroll.isScrollInProgress to scroll.canScrollForward }.collect { (moving, more) ->
+            if (!more) follow = true else if (moving && scroll.lastScrolledBackward) follow = false
+        }
+    }
+    LaunchedEffect(last?.id, state.confirm) { follow = true }
+    LaunchedEffect(last?.id, last?.images?.size, state.confirm, scroll.maxValue) {
+        if (follow) scroll.animateScrollTo(scroll.maxValue)
     }
     Box(
         modifier
@@ -576,8 +586,8 @@ private fun TurnView(
             Spacer(Modifier.height(14.dp))
             Images(turn.images, onView)
         }
-        val answer = Markdown.clean(turn.answer).trim()
-        if (answer.isNotEmpty()) {
+        val written = remember(turn.answer) { Markdown.clean(turn.answer).isNotBlank() }
+        if (written) {
             Spacer(Modifier.height(14.dp))
             MarkdownText(smooth(turn.answer, live = working != null))
         } else if (working != null && turn.error == null) {
@@ -631,13 +641,15 @@ private fun AttachButton(tint: Color, onPick: (AttachKind) -> Unit) {
  */
 @Composable
 private fun smooth(text: String, live: Boolean): String {
-    var shown by remember { mutableStateOf(if (live) 0 else text.length) }
+    var shown by remember { androidx.compose.runtime.mutableIntStateOf(if (live) 0 else text.length) }
     LaunchedEffect(text, live) {
         if (!live && shown >= text.length) return@LaunchedEffect
         while (shown < text.length) {
-            androidx.compose.runtime.withFrameNanos { }
+            // Thirty steps a second read as writing; one per frame was laying the
+            // whole answer out again up to 120 times a second.
+            kotlinx.coroutines.delay(33)
             val behind = text.length - shown
-            shown += maxOf(2, behind / 6)
+            shown += maxOf(4, behind / 4)
         }
         shown = text.length
     }
@@ -729,20 +741,6 @@ private fun ConfirmRow(question: String, onAnswer: (Boolean) -> Unit) {
             )
         }
     }
-}
-
-@Composable
-private fun Chip(text: String) {
-    val colors = Aura.colors
-    Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
-        color = colors.inkMuted,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(colors.paperDeep)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-    )
 }
 
 /** Grey lines where the answer is about to be. */

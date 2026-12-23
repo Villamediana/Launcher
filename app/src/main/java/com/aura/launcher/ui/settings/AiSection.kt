@@ -10,32 +10,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aura.launcher.AuraApp
 import com.aura.launcher.R
 import com.aura.launcher.ai.Effort
-import com.aura.launcher.ai.FoundryError
 import com.aura.launcher.ai.ModelInfo
 import com.aura.launcher.ai.Usage
+import com.aura.launcher.ai.inWords
 import com.aura.launcher.ui.theme.Aura
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 /**
  * The assistant's page: which Foundry, which model, how hard it thinks, and
@@ -45,10 +47,32 @@ import kotlinx.coroutines.launch
 internal fun AiSettings(app: AuraApp) {
     val config by app.ai.config.collectAsState()
     val spent by app.ai.spent.collectAsState()
-    val scope = rememberCoroutineScope()
     var models by remember { mutableStateOf<List<ModelInfo>?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    /** Bumped to ask again: a new key, or the person tapping "try again". */
+    var ask by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+
+    // With an address and a key there is nothing left to ask the person: the
+    // models come by themselves, and the first one is used until they choose.
+    LaunchedEffect(config.endpoint, config.hasKey, ask) {
+        models = null
+        error = null
+        if (config.endpoint.isBlank() || !config.hasKey) return@LaunchedEffect
+        loading = true
+        try {
+            val found = app.foundry.models()
+            models = found
+            if (app.ai.config.value.model.isBlank()) found.firstOrNull { !it.hears }?.let { app.ai.setModel(it.id, it.base) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.inWords(context.resources)
+        } finally {
+            loading = false
+        }
+    }
 
     Spacer(Modifier.height(6.dp))
     GroupLabel(stringResource(R.string.ai_connection))
@@ -57,41 +81,24 @@ internal fun AiSettings(app: AuraApp) {
             title = stringResource(R.string.ai_endpoint),
             value = config.endpoint,
             placeholder = stringResource(R.string.ai_endpoint_hint),
-        ) { app.ai.setEndpoint(it); models = null }
+        ) { app.ai.setEndpoint(it) }
         Divider()
         TextRow(
             title = stringResource(R.string.ai_key),
             value = "",
             placeholder = stringResource(if (config.hasKey) R.string.ai_key_saved else R.string.ai_key_paste),
             secret = true,
-        ) { if (it.isNotBlank()) { app.ai.setKey(it); models = null } }
+        ) { if (it.isNotBlank()) { app.ai.setKey(it); ask++ } }
     }
-    Hint(stringResource(R.string.ai_key_note))
 
     Spacer(Modifier.height(10.dp))
     GroupLabel(stringResource(R.string.ai_think_title))
-    PrimaryAction(
-        icon = Icons.Rounded.CloudDownload,
-        label = stringResource(if (loading) R.string.ai_models_loading else R.string.ai_models_load),
-        enabled = !loading && config.endpoint.isNotBlank() && config.hasKey,
-        onClick = {
-            loading = true
-            error = null
-            scope.launch {
-                try {
-                    models = app.foundry.models()
-                } catch (e: FoundryError) {
-                    error = e.message
-                } catch (e: Exception) {
-                    error = e.message ?: e.javaClass.simpleName
-                } finally {
-                    loading = false
-                }
-            }
-        },
-    )
-    Spacer(Modifier.height(8.dp))
-    error?.let { Hint(it) }
+    if (loading) Hint(stringResource(R.string.ai_models_loading))
+    error?.let {
+        Hint(it)
+        PrimaryAction(icon = Icons.Rounded.Refresh, label = stringResource(R.string.ai_models_retry), onClick = { ask++ })
+        Spacer(Modifier.height(8.dp))
+    }
     val thinkers = models?.filter { !it.hears }
     val hearers = models?.filter { it.hears }
     when {
@@ -105,7 +112,6 @@ internal fun AiSettings(app: AuraApp) {
         config.model.isNotBlank() -> SettingsGroup {
             ModelRow(ModelInfo(config.model, config.baseModel), selected = true) {}
         }
-        else -> Hint(stringResource(R.string.ai_model_none))
     }
 
     // The voice: the phone's recogniser, or a transcription model on the same Foundry.
@@ -122,7 +128,7 @@ internal fun AiSettings(app: AuraApp) {
             ModelRow(model, selected = model.id == config.hearModel) { app.ai.setHearModel(model.id) }
         }
     }
-    Hint(stringResource(if (hearers != null && hearers.isEmpty()) R.string.ai_hear_none else R.string.ai_hear_hint))
+    if (hearers != null && hearers.isEmpty()) Hint(stringResource(R.string.ai_hear_none))
 
     Spacer(Modifier.height(10.dp))
     SettingsGroup {
@@ -137,16 +143,17 @@ internal fun AiSettings(app: AuraApp) {
         )
     }
 
-    Spacer(Modifier.height(10.dp))
-    val context = androidx.compose.ui.platform.LocalContext.current
-    PrimaryAction(
-        icon = Icons.Rounded.Mic,
-        label = stringResource(R.string.ai_default_title),
-        filled = false,
-        onClick = { openAssistantSettings(context) },
-    )
-    Hint(stringResource(R.string.ai_default_hint))
-
+    // Only while there is something to do: once it is the phone's assistant, the offer is gone.
+    if (!isPhoneAssistant(context)) {
+        Spacer(Modifier.height(10.dp))
+        PrimaryAction(
+            icon = Icons.Rounded.Mic,
+            label = stringResource(R.string.ai_default_title),
+            filled = false,
+            onClick = { openAssistantSettings(context) },
+        )
+        Hint(stringResource(R.string.ai_default_hint))
+    }
 
     Spacer(Modifier.height(10.dp))
     McpSettings(app)
@@ -207,6 +214,12 @@ internal fun compact(n: Long): String = when {
     n >= 1_000 -> String.format(java.util.Locale.getDefault(), "%.1fk", n / 1_000.0)
     else -> n.toString()
 }
+
+/** Whether the assistant button already opens this one. */
+private fun isPhoneAssistant(context: android.content.Context): Boolean =
+    android.service.voice.VoiceInteractionService.isActiveService(
+        context, android.content.ComponentName(context, com.aura.launcher.assist.AuraVoiceService::class.java),
+    )
 
 /** Where Android lets the person pick the digital assistant; names differ by brand, so a few tries. */
 private fun openAssistantSettings(context: android.content.Context) {

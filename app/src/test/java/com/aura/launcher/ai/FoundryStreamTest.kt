@@ -115,4 +115,28 @@ class FoundryStreamTest {
         val models = client().models()
         assertEquals(listOf("gpt-4o-mini-transcribe" to true, "gpt-6-luna" to false), models.map { it.id to it.hears })
     }
+
+    private val fine = arrayOf(
+        """{"type":"response.output_text.delta","delta":"oi"}""",
+        """{"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"oi"}]}}""",
+        """{"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":1}}}""",
+    )
+
+    /** The bus went through a tunnel, the service stumbled: asked again before anybody notices. */
+    @Test fun aHiccupBeforeTheFirstWordIsAskedAgain() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(sse("""{"type":"error","error":{"code":"server_error","message":"The server had an error"}}"""))
+        server.enqueue(sse(*fine))
+        assertEquals("oi", client().respond(body).text)
+        assertEquals(3, server.requestCount)
+    }
+
+    /** Once words are on the card, a second try would say them twice. */
+    @Test fun aDropInTheMiddleOfAnAnswerIsNotAskedAgain() = runBlocking {
+        server.enqueue(sse(fine[0], """{"type":"error","error":{"code":"server_error","message":"cut"}}"""))
+        server.enqueue(sse(*fine))
+        val error = runCatching { client().respond(body) }.exceptionOrNull()
+        assertTrue(error is FoundryError)
+        assertEquals(1, server.requestCount)
+    }
 }

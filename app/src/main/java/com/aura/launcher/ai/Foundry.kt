@@ -22,7 +22,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -41,7 +40,19 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class FoundryError(message: String, val status: Int = 0) : Exception(message)
+class FoundryError(
+    message: String,
+    val status: Int = 0,
+    /** The network, not the service: no signal, a dropped connection. */
+    val offline: Boolean = false,
+) : Exception(message) {
+    /** Likely gone in a second: worth asking again when nothing was said yet. */
+    val passing: Boolean get() = offline || status in PASSING
+
+    private companion object {
+        val PASSING = setOf(408, 500, 502, 503, 504)
+    }
+}
 
 /**
  * A deployment: the name the API is called with, the model it runs, and
@@ -195,15 +206,6 @@ object Foundry {
     fun userText(text: String): JsonObject = buildJsonObject {
         put("type", "message")
         put("role", "user")
-        put("content", buildJsonArray {
-            add(buildJsonObject { put("type", "input_text"); put("text", text) })
-        })
-    }
-
-    /** A note from the app (not from the person): placed after the cached part, like the memory note. */
-    fun developerText(text: String): JsonObject = buildJsonObject {
-        put("type", "message")
-        put("role", "developer")
         put("content", buildJsonArray {
             add(buildJsonObject { put("type", "input_text"); put("text", text) })
         })
@@ -363,20 +365,30 @@ class FoundryClient(
      * Streams one response. Retries a 429 after the wait it asks for, and a
      * 400 that names a field the model does not take, without that field —
      * remembered per model, so the next request goes right the first time.
+     * A dropped connection or a hiccup of the service is asked again too,
+     * as long as not a word was shown yet: the person never sees it.
      */
     suspend fun respond(body: JsonObject, onEvent: (StreamEvent) -> Unit = {}): Reply {
         val model = body.str("model").orEmpty()
         val where = "${endpoint()}|$model"
         var attempt = 0
+        var hiccups = 0
+        var said = false
+        val listen: (StreamEvent) -> Unit = { if (it is StreamEvent.Text) said = true; onEvent(it) }
         while (true) {
             attempt++
             val rules = LEARNED.getOrPut(where) { Rules() }
             val payload = Foundry.adapt(body, rules.drop, rules.rename)
             try {
-                return withContext(Dispatchers.IO) { stream(payload, onEvent) }
+                return withContext(Dispatchers.IO) { stream(payload, listen) }
             } catch (e: FoundryError) {
                 if (attempt > 4) throw e
-                if (e.status == 429) {
+                if (e.passing && !said && hiccups < MAX_HICCUPS) {
+                    hiccups++
+                    delay(HICCUP_MS * hiccups)
+                    continue
+                }
+                if (e.status == 429 && !said) {
                     delay(retryDelay(e.message.orEmpty(), attempt))
                     continue
                 }
@@ -459,11 +471,13 @@ class FoundryClient(
                 .addQueryParameter("api-version", TRANSCRIBE_VERSION)
                 .build()
             val call = http.newCall(Request.Builder().url(url).header("api-key", key()).post(body).build())
-            val response = call.await()
             try {
+                val response = call.await()
                 return@withContext cancellable(call) { readTranscript(response, onDelta) }
             } catch (e: FoundryError) {
-                if (e.status == 429 && attempt < 3) { delay(retryDelay(e.message.orEmpty(), attempt)); continue }
+                if (attempt >= 3) throw e
+                if (e.status == 429) { delay(retryDelay(e.message.orEmpty(), attempt)); continue }
+                if (e.passing) { delay(HICCUP_MS * attempt); continue }
                 throw e
             }
         }
@@ -499,7 +513,7 @@ class FoundryClient(
                 }
             }
         } catch (e: IOException) {
-            throw FoundryError("Conexão caiu: ${e.message}")
+            throw FoundryError("Conexão caiu: ${e.message}", offline = true)
         }
         heard.toString()
     }
@@ -542,12 +556,12 @@ class FoundryClient(
                         }
                         "error" -> throw FoundryError(
                             event.str("message") ?: (event["error"] as? JsonObject)?.str("message") ?: data,
-                            ((event["error"] as? JsonObject)?.get("code") as? JsonPrimitive)?.intOrNull ?: 0,
+                            statusOf(event["error"] as? JsonObject ?: event),
                         )
                     }
                 }
             } catch (e: IOException) {
-                throw FoundryError("Conexão caiu: ${e.message}")
+                throw FoundryError("Conexão caiu: ${e.message}", offline = true)
             }
             val done = usage ?: Usage()
             onUsage(done)
@@ -564,6 +578,20 @@ class FoundryClient(
         private const val TAG = "Foundry"
         private val JSON = Json { ignoreUnknownKeys = true }
         private val JSON_TYPE = "application/json".toMediaType()
+        /** A connection that dropped or a service that stumbled is tried again this many times. */
+        private const val MAX_HICCUPS = 2
+        private const val HICCUP_MS = 700L
+
+        /** Errors in the middle of a stream name themselves in words, not in HTTP. */
+        private fun statusOf(error: JsonObject): Int {
+            val code = error["code"] as? JsonPrimitive ?: return 0
+            return code.intOrNull ?: when (code.contentOrNull) {
+                "rate_limit_exceeded" -> 429
+                "server_error", "internal_error" -> 500
+                else -> 0
+            }
+        }
+
         private val LEARNED = ConcurrentHashMap<String, Rules>()
         /** Transcription on the deployments route (tested with gpt-4o-mini-transcribe). */
         const val TRANSCRIBE_VERSION = "2025-03-01-preview"
@@ -595,7 +623,7 @@ internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont
     enqueue(object : Callback {
         override fun onResponse(call: Call, response: Response) = cont.resume(response)
         override fun onFailure(call: Call, e: IOException) {
-            if (!cont.isCancelled) cont.resumeWithException(FoundryError("Sem conexão: ${e.message}"))
+            if (!cont.isCancelled) cont.resumeWithException(FoundryError("Sem conexão: ${e.message}", offline = true))
         }
     })
     cont.invokeOnCancellation { runCatching { cancel() } }

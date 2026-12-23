@@ -455,4 +455,67 @@ class AssistantTest {
         assertTrue(wasSecret)
         assertEquals("", t.answer)
     }
+
+    private fun cacheMode(request: String) =
+        Json.parseToJsonElement(request).jsonObject["prompt_cache_options"]!!.jsonObject["mode"]!!.jsonPrimitive.content
+
+    /** Asked again before the answer ended: the words still on their way stay with the first question. */
+    @Test fun aQuestionCutShortDoesNotWriteIntoTheNextOne() {
+        server.enqueue(sse(
+            """{"type":"response.output_text.delta","delta":"Era uma vez"}""",
+            *Array(400) { """{"type":"response.output_text.delta","delta":" e mais"}""" },
+            done,
+        ).throttleBody(1_024, 50, java.util.concurrent.TimeUnit.MILLISECONDS))
+        server.enqueue(sse(*say("São 391.")))
+        val a = assistant()
+        a.ask("conta uma história", host)
+        runBlocking { withTimeout(10_000) { a.state.first { it.turns.last().answer.isNotEmpty() } } }
+        a.ask("quanto é 17 vezes 23?", host)
+        val s = waitDone(a)
+        assertEquals(listOf("conta uma história", "quanto é 17 vezes 23?"), s.turns.map { it.question })
+        assertEquals("São 391.", s.turns.last().answer)
+        assertTrue(s.turns.first().answer.startsWith("Era uma vez"))
+        assertTrue(s.turns.all { it.done })
+        // And the second question knew about the first.
+        server.takeRequest()
+        assertTrue(server.takeRequest().body.readUtf8().contains("conta uma história"))
+    }
+
+    /** ■ on the pill: what was said stays, the card is free for the next question, nothing is an error. */
+    @Test fun stoppingKeepsWhatWasSaid() {
+        server.enqueue(sse(
+            """{"type":"response.output_text.delta","delta":"Era uma vez"}""",
+            *Array(400) { """{"type":"response.output_text.delta","delta":" e mais"}""" },
+            done,
+        ).throttleBody(1_024, 50, java.util.concurrent.TimeUnit.MILLISECONDS))
+        val a = assistant()
+        a.ask("conta uma história", host)
+        runBlocking { withTimeout(10_000) { a.state.first { it.turns.last().answer.isNotEmpty() } } }
+        a.cancel()
+        val turn = waitDone(a).turns.single()
+        assertTrue(turn.answer.startsWith("Era uma vez"))
+        assertEquals(null, turn.error)
+    }
+
+    /** One question writes only the fixed part to the cache; a chain keeps what it gathers there too. */
+    @Test fun aLongChainIsCachedAsItGrows() {
+        server.enqueue(sse(call("files_search", "a", """{"q":"contrato"}"""), done))
+        server.enqueue(sse(call("files_search", "b", """{"q":"aditivo"}"""), done))
+        server.enqueue(sse(*say("Achei os dois.")))
+        val a = assistant(listOf(Fake("files_search") { "contrato.pdf" }))
+        a.ask("acha o contrato e o aditivo", host)
+        waitDone(a)
+        assertEquals(listOf("explicit", "explicit", "implicit"), List(3) { cacheMode(server.takeRequest().body.readUtf8()) })
+    }
+
+    @Test fun noSignalIsSaidInPlainWords() {
+        val a = Assistant(
+            app = app, scope = CoroutineScope(Dispatchers.Unconfined),
+            foundry = { FoundryClient({ "http://127.0.0.1:1" }, { "k" }) },
+            config = { AiConfig("x", true, "dep", "gpt-6-luna") }, tools = { emptyList() },
+            lastSent = { 0 }, markSent = {}, conversation = Conversation(), serverNote = { "" }, memoryNote = { "" }, notifyDone = { _, _ -> },
+        )
+        a.ask("oi", host)
+        assertEquals(app.getString(com.aura.launcher.R.string.assist_offline), waitDone(a).turns.single().error)
+    }
 }

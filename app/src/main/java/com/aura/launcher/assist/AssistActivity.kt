@@ -22,6 +22,7 @@ import com.aura.launcher.ai.AssistHost
 import com.aura.launcher.ai.Assistant
 import com.aura.launcher.ai.AssistNotice
 import com.aura.launcher.ai.Attachment
+import com.aura.launcher.ai.inWords
 import com.aura.launcher.assist.AttachKind
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -155,7 +156,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
         val hearModel = app.ai.config.value.hearModel
         voice = if (hearModel.isNotBlank()) {
             val prompt = CloudVoice.hint(app.appRepository.apps.value.map { it.displayLabel })
-            CloudVoice(this, lifecycleScope) { audio, mime, onDelta ->
+            CloudVoice(this, lifecycleScope, onFailed = ::notHeard) { audio, mime, onDelta ->
                 app.foundry.transcribe(audio, mime, hearModel, prompt = prompt, onDelta = onDelta)
             }
         } else {
@@ -184,6 +185,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
                         onClose = ::finish,
                         onStartTyping = { assistant.warmCache() },
                         onHold = voice::hold,
+                        onStop = assistant::cancel,
                         onConfirm = assistant::confirm,
                         onCancelTalking = voice::stop,
                         pending = pending,
@@ -228,6 +230,12 @@ class AssistActivity : ComponentActivity(), AssistHost {
             return
         }
         voice.start(onHeard = ::send, onNothing = { }, onSpeech = { assistant.warmCache() })
+    }
+
+    /** The words were spoken and got lost on the way: said, instead of the pill going quiet as if nobody had talked. */
+    private fun notHeard(why: Exception) {
+        val text = getString(com.aura.launcher.R.string.assist_not_heard, why.inWords(resources))
+        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun openUrl(url: String) {

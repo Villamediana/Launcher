@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -41,6 +42,10 @@ internal object Markdown {
     private val image = Regex("""!\[[^\]]*]\([^)]*\)""")
     private val internalRef = Regex("""[\s(]*\b(?:turn\d+\w*?\d+)\b\)?|【[^】]*】|[^]*""")
 
+    private val bullet = Regex("""^[-*•]\s+""")
+    private val numbered = Regex("""^\d+[.)]\s+""")
+    private val token = Regex("""\*\*(.+?)\*\*|\[([^\]]+)]\((https?://[^)\s]+)\)|(?<![\w*])[*_](?!\s)(.+?)(?<!\s)[*_](?![\w*])""")
+
     fun clean(text: String): String = text.replace(image, "").replace(internalRef, "")
 
     fun blocks(text: String): List<Block> {
@@ -56,11 +61,10 @@ internal object Markdown {
             when {
                 t.isEmpty() -> flush()
                 t.startsWith("#") -> { flush(); out += Block.Heading(t.trimStart('#').trim()) }
-                Regex("""^[-*•]\s+""").containsMatchIn(t) -> { flush(); out += Block.Bullet("•", t.replaceFirst(Regex("""^[-*•]\s+"""), "")) }
-                Regex("""^\d+[.)]\s+""").containsMatchIn(t) -> {
+                bullet.containsMatchIn(t) -> { flush(); out += Block.Bullet("•", t.replaceFirst(bullet, "")) }
+                numbered.containsMatchIn(t) -> {
                     flush()
-                    val n = Regex("""^(\d+)""").find(t)!!.value
-                    out += Block.Bullet("$n.", t.replaceFirst(Regex("""^\d+[.)]\s+"""), ""))
+                    out += Block.Bullet(t.takeWhile { it.isDigit() } + ".", t.replaceFirst(numbered, ""))
                 }
                 else -> { if (para.isNotEmpty()) para.append(' '); para.append(t) }
             }
@@ -71,7 +75,6 @@ internal object Markdown {
 
     /** **bold**, *italic* / _italic_ and [text](url), in one pass. */
     fun inline(text: String, link: SpanStyle): AnnotatedString = buildAnnotatedString {
-        val token = Regex("""\*\*(.+?)\*\*|\[([^\]]+)]\((https?://[^)\s]+)\)|(?<![\w*])[*_](?!\s)(.+?)(?<!\s)[*_](?![\w*])""")
         var at = 0
         for (m in token.findAll(text)) {
             append(text.substring(at, m.range.first))
@@ -94,20 +97,24 @@ internal fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     val body = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, color = colors.ink)
     val link = SpanStyle(color = colors.inkMuted, fontSize = 13.sp, textDecoration = TextDecoration.Underline)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (block in Markdown.blocks(text)) {
+        // While it is being written only the last block changes: the others keep their text.
+        for (block in remember(text) { Markdown.blocks(text) }) {
             when (block) {
                 is Block.Heading -> Text(
-                    Markdown.inline(block.text, link),
+                    inline(block.text, link),
                     style = MaterialTheme.typography.titleMedium.copy(color = colors.ink),
                     modifier = Modifier.padding(top = 6.dp),
                 )
                 is Block.Bullet -> Row {
                     Text(block.marker, style = body.copy(color = colors.inkMuted))
                     Spacer(Modifier.width(8.dp))
-                    Text(Markdown.inline(block.text, link), style = body)
+                    Text(inline(block.text, link), style = body)
                 }
-                is Block.Paragraph -> Text(Markdown.inline(block.text, link), style = body)
+                is Block.Paragraph -> Text(inline(block.text, link), style = body)
             }
         }
     }
 }
+
+@Composable
+private fun inline(text: String, link: SpanStyle): AnnotatedString = remember(text, link) { Markdown.inline(text, link) }

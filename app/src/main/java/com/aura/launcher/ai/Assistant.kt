@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -24,7 +23,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -265,39 +263,46 @@ class Assistant(
         val q = question.trim()
         if (q.isEmpty() && attachments.isEmpty()) return
         host?.let { screen = it }
-        job?.cancel()
+        val before = job
+        before?.cancel()
         lastAsked = System.currentTimeMillis()
         val attached = attachments.map { AttachedNote(it.name, it.thumb, it.file, it.mime, it.data?.size ?: it.size ?: it.text?.length) }
         // The screen keeps the last [MAX_SHOWN] questions; the model only the last [MAX_EXCHANGES].
-        _state.update { it.copy(turns = (it.turns + Turn(q, attached = attached)).takeLast(MAX_SHOWN), working = Working.THINKING) }
+        val turn = Turn(q, attached = attached)
+        _state.update { it.copy(turns = (it.turns + turn).takeLast(MAX_SHOWN), working = Working.THINKING, confirm = null) }
         job = scope.launch {
             val items = ArrayList<JsonElement>()
             val released = HashSet<String>()
             try {
-                run(q, anyHost, items, released, attachments)
+                // The question this one cut short writes down what it did first, so "no, the
+                // other one" still knows which one it was. Not waited for long.
+                if (before?.isCompleted == false) withTimeoutOrNull(CUT_SHORT_MS) { before.join() }
+                run(turn.id, q, anyHost, items, released, attachments)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Question failed", e)
-                edit { it.copy(error = e.message ?: e.javaClass.simpleName, done = true) }
+                edit(turn.id) { it.copy(error = e.inWords(anyHost.context.resources), done = true) }
             } finally {
                 // Remembered even when cut short — and before the card says
                 // it is done, so a quick next question already has it.
                 // A secret read in this question is not kept for the next one, wherever it went.
-                conversation.add(compact(items, _state.value.turns.lastOrNull()).map { redact(it, released) }, keep = MAX_EXCHANGES)
+                val mine = turnOf(turn.id)
+                conversation.add(compact(items, mine).map { redact(it, released) }, keep = MAX_EXCHANGES)
                 // The pause before the card starts clean counts from the answer.
                 lastAsked = System.currentTimeMillis()
                 // Finished with the card closed (and not cut short by a new question): a notification —
                 // without the text when a secret was read or given, so it never reaches the lock screen.
-                if (screen == null && coroutineContext[Job]?.isCancelled != true) _state.value.turns.lastOrNull()?.let { t ->
+                if (screen == null && coroutineContext[Job]?.isCancelled != true) mine?.let { t ->
                     runCatching { notifyDone(if (released.isEmpty()) t.copy(done = true) else t.copy(done = true, question = "", answer = "", error = null, steps = emptyList()), released.isNotEmpty()) }
                 }
-                _state.update { it.copy(working = null) }
-                edit { it.copy(done = true) }
+                work(turn.id, null)
+                edit(turn.id) { it.copy(done = true) }
             }
         }
     }
 
+    /** The person had enough: what was already said stays, nothing more is asked or done. */
     fun cancel() {
         job?.cancel()
         _state.update { it.copy(working = null, confirm = null) }
@@ -334,8 +339,19 @@ class Assistant(
         }
     }
 
-    private fun edit(block: (Turn) -> Turn) = _state.update { s ->
-        if (s.turns.isEmpty()) s else s.copy(turns = s.turns.dropLast(1) + block(s.turns.last()))
+    private fun turnOf(id: Long): Turn? = _state.value.turns.firstOrNull { it.id == id }
+
+    /**
+     * Changes one question, by its id: a question cut short by the next one
+     * still has words on the way, and they must not land in the new answer.
+     */
+    private fun edit(id: Long, block: (Turn) -> Turn) = _state.update { s ->
+        if (s.turns.none { it.id == id }) s else s.copy(turns = s.turns.map { if (it.id == id) block(it) else it })
+    }
+
+    /** What the card says is going on — only the question at the end has a say. */
+    private fun work(id: Long, now: Working?) = _state.update { s ->
+        if (s.turns.lastOrNull()?.id == id) s.copy(working = now) else s
     }
 
     /**
@@ -378,7 +394,7 @@ class Assistant(
     private fun prefix(): String = serverNote().let { if (it.isBlank()) PROMPT else PROMPT + "\n\n" + it }
 
     /** Every request of the assistant, the warm-up included: same fixed part, same cache. */
-    private fun body(config: AiConfig, prefix: String, tools: JsonArray, input: List<JsonElement>, maxOutput: Int = MAX_OUTPUT) = Foundry.body(
+    private fun body(config: AiConfig, prefix: String, tools: JsonArray, input: List<JsonElement>, maxOutput: Int = MAX_OUTPUT, growing: Boolean = false) = Foundry.body(
         config = config,
         prefix = prefix,
         input = input,
@@ -386,6 +402,7 @@ class Assistant(
         maxOutput = maxOutput,
         cacheKey = "launcher-assist",
         include = listOf("web_search_call.results"),
+        growing = growing,
     )
 
     private fun redact(item: JsonObject, secrets: Set<String>): JsonObject {
@@ -400,7 +417,10 @@ class Assistant(
         return runCatching { Json.parseToJsonElement(text).jsonObject }.getOrDefault(item)
     }
 
-    private suspend fun run(question: String, host: AssistHost, turn: MutableList<JsonElement>, released: MutableSet<String>, attachments: List<Attachment> = emptyList()) {
+    private suspend fun run(id: Long, question: String, host: AssistHost, turn: MutableList<JsonElement>, released: MutableSet<String>, attachments: List<Attachment> = emptyList()) {
+        fun edit(block: (Turn) -> Turn) = edit(id, block)
+        fun work(now: Working) = work(id, now)
+        fun silent() = turnOf(id)?.answer.isNullOrBlank()
         val config = config()
         val tools = tools()
         val byName = tools.associateBy { it.name }
@@ -431,14 +451,18 @@ class Assistant(
         // is where a quick answer goes wrong. Simple questions stay quick.
         var chaining = false
         repeat(MAX_ROUNDS) { round ->
-            _state.update { it.copy(working = Working.THINKING) }
+            work(Working.THINKING)
             if (round > 0) edit { t -> if (t.answer.isNotEmpty() && !t.answer.endsWith("\n")) t.copy(answer = t.answer + "\n\n") else t }
             markSent(System.currentTimeMillis())
             val thinking = if (chaining && config.effort == Effort.LOW) config.copy(effort = Effort.MEDIUM) else config
-            val reply = foundry().respond(body(thinking, prefix, toolJson, past + turn)) { event ->
+            // A chain resends everything it gathered with every step. From the second
+            // step on it is kept in the cache as it grows, and the next one reads it
+            // at a tenth of the price. One question, one answer: nothing extra is written.
+            val growing = round >= 2 || (round == 1 && chaining)
+            val reply = foundry().respond(body(thinking, prefix, toolJson, past + turn, growing = growing)) { event ->
                 when (event) {
                     is StreamEvent.Text -> edit { it.copy(answer = it.answer + event.delta) }
-                    StreamEvent.Searching -> _state.update { it.copy(working = Working.SEARCHING) }
+                    StreamEvent.Searching -> work(Working.SEARCHING)
                     is StreamEvent.Item -> Unit
                 }
             }
@@ -460,10 +484,10 @@ class Assistant(
             if (calls.any { byName[it.str("name")]?.parallel == true }) chaining = true
             if (calls.isEmpty()) {
                 // Cut off before writing anything (all of it went to thinking): say so, never a blank card.
-                if (_state.value.turns.lastOrNull()?.answer.isNullOrBlank()) edit { it.copy(error = res.getString(com.aura.launcher.R.string.assist_no_answer)) }
+                if (silent()) edit { it.copy(error = res.getString(com.aura.launcher.R.string.assist_no_answer)) }
                 return
             }
-            _state.update { it.copy(working = Working.ACTING) }
+            work(Working.ACTING)
             var allFinal = true
             var onlyQuiet = true
             fun argsOf(call: JsonObject) = runCatching { Json.parseToJsonElement(call.str("arguments") ?: "{}").jsonObject }
@@ -535,7 +559,7 @@ class Assistant(
             if (allFinal && (reply.text.isNotBlank() || !searched)) return
         }
         // Every round used up and still working: say it stopped, never a blank card.
-        if (_state.value.turns.lastOrNull()?.answer.isNullOrBlank()) edit { it.copy(error = res.getString(com.aura.launcher.R.string.assist_no_answer)) }
+        if (silent()) edit { it.copy(error = res.getString(com.aura.launcher.R.string.assist_no_answer)) }
     }
 
     /** "[quarta-feira, 3 de dezembro de 2026, 10:41 · America/Sao_Paulo · Vila Mariana, São Paulo]" */
@@ -570,7 +594,14 @@ class Assistant(
         private const val TAG = "Assistant"
         /** Requests in one question: enough for a chain (look up, read, send…). */
         private const val MAX_ROUNDS = 16
-        private const val MAX_OUTPUT = 1600
+        /**
+         * A ceiling, not a target: only what is written is paid for. Thinking
+         * counts too, and at 1600 a harder question could spend it all there
+         * and come back with nothing to show.
+         */
+        private const val MAX_OUTPUT = 6_000
+        /** How long a new question waits for the one it cut short to put its things away. */
+        private const val CUT_SHORT_MS = 1_500L
         private const val MAX_IMAGES = 6
         /** Exchanges remembered for the next question. */
         private const val MAX_EXCHANGES = 3
