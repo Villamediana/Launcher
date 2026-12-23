@@ -27,7 +27,10 @@ import kotlinx.serialization.json.put
  * One instance per question: it remembers what the model was last shown, and
  * tells only what changed.
  */
-class BrowserTool(private val hub: BrowserHub) : AssistTool {
+class BrowserTool(private val browser: () -> BrowserHub) : AssistTool {
+
+    /** Made only when it is really used: most questions never open a browser. */
+    private val hub by lazy { browser() }
 
     override val name = "browser"
     override val longHaul = true
@@ -54,6 +57,8 @@ class BrowserTool(private val hub: BrowserHub) : AssistTool {
         val url = args.s("url")
         val tab = tabFor(args.s("tab"), url) ?: return@withContext "error: there is no such tab. ${tabsLine()}"
         if (hub.current !== tab) hub.select(tab)
+        // The page may have been put to rest, or have crashed, since the last step.
+        if (tab.view == null && url == null) tab.trouble = null
         tab.news.clear()
         tab.sayYes = args.b("yes")
         val out = StringBuilder()
@@ -78,6 +83,7 @@ class BrowserTool(private val hub: BrowserHub) : AssistTool {
         }
         // A pop-up may have come to the front.
         val front = hub.driven ?: tab
+        if (front.view == null) hub.drive(front)
         val now = hub.driver.page(front)
         (tab.news + if (front !== tab) front.news else emptyList()).forEach { out.append("Note: ").append(it).append('\n') }
         tab.news.clear(); front.news.clear()
@@ -98,10 +104,15 @@ class BrowserTool(private val hub: BrowserHub) : AssistTool {
     }
 
     private fun tabFor(which: String?, url: String?): Tab? = when {
-        which == "new" -> hub.open()
+        which == "new" -> lend()
         which != null -> which.filter { it.isDigit() }.toIntOrNull()?.let { hub.tabs.getOrNull(it - 1) }
-        else -> hub.driven ?: hub.current ?: hub.open()
+        hub.driven != null -> hub.driven
+        // Somewhere new: never over a page the person left open, which may have half a form in it.
+        url != null -> hub.current?.takeIf { it.blank || it.lent } ?: hub.tabs.firstOrNull { it.lent } ?: lend()
+        else -> hub.current ?: lend()
     }
+
+    private fun lend(): Tab = hub.open().also { it.lent = true }
 
     private fun tabsLine() = "Tabs: " + hub.tabs.mapIndexed { i, t ->
         "${i + 1}${if (t === (hub.driven ?: hub.current)) "*" else ""} ${cut(t.name.ifBlank { "(empty)" }, 40)}"
@@ -137,7 +148,12 @@ class BrowserTool(private val hub: BrowserHub) : AssistTool {
                 if (fresh.isEmpty() && gone == 0) { append("(the page is the same as before)"); return@buildString }
                 if (fresh.sumOf { it.length } * 2 < now.lines.sumOf { it.length }) {
                     if (fresh.isNotEmpty()) append("New since last time:\n").append(fresh.joinToString("\n"))
-                    if (gone > 0) append(if (fresh.isNotEmpty()) "\n" else "").append("(").append(gone).append(" earlier lines are gone)")
+                    if (gone > 0) {
+                        // On a long page only a stretch is told: what is not in it now may just be further up.
+                        val stretch = now.above + now.below + before.above + before.below > 0
+                        append(if (fresh.isNotEmpty()) "\n" else "").append("(").append(gone).append(if (stretch) " earlier lines are not in this stretch of the page)" else " earlier lines are gone)")
+                    }
+                    if (now.below > 0) append("\n(").append(now.below).append(" more lines below)")
                     return@buildString
                 }
             }

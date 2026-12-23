@@ -27,7 +27,7 @@ import java.io.IOException
  * which is how most systems do it now) has no address anybody else can open:
  * it is read inside the page and written from here.
  */
-internal class Downloads(private val context: Context, private val scope: CoroutineScope, private val driver: PageDriver) {
+internal class Downloads(private val hub: BrowserHub, private val context: Context, private val scope: CoroutineScope, private val driver: PageDriver) {
 
     fun start(tab: Tab, url: String, agent: String?, disposition: String?, mime: String?) {
         when {
@@ -38,7 +38,7 @@ internal class Downloads(private val context: Context, private val scope: Corout
     }
 
     private fun fromAddress(tab: Tab, url: String, agent: String?, disposition: String?, mime: String?) {
-        val name = URLUtil.guessFileName(url, disposition, mime)
+        val name = nameFrom(disposition)?.let { fileName(it, mime.orEmpty()) } ?: URLUtil.guessFileName(url, disposition, mime)
         val ok = runCatching {
             val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle(name)
@@ -57,14 +57,17 @@ internal class Downloads(private val context: Context, private val scope: Corout
 
     private suspend fun fromPage(tab: Tab, url: String, mime: String?) {
         val q = org.json.JSONObject.quote(url)
+        // A window opened only to hold the file is empty: the file is in the page that opened it.
+        val from = opener(tab) ?: tab
         val ran = driver.run(
-            tab,
+            from,
             """
+            const kept = window[Symbol.for('launcher.files')];
             const link = [...document.querySelectorAll('a[download]')].find((a) => a.href === $q);
-            const blob = await (await fetch($q)).blob();
+            const blob = (kept && kept.blobs.get($q)) || await (await fetch($q)).blob();
             if (blob.size > $MAX_BYTES) throw new Error('too big');
             const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
-            return [link ? link.download : '', blob.type, data.slice(data.indexOf(',') + 1)].join('\n');
+            return [(kept && kept.names.get($q)) || (link ? link.download : ''), blob.type, data.slice(data.indexOf(',') + 1)].join('\n');
             """.trimIndent(),
         )
         val parts = (ran as? Ran.Done)?.value?.split('\n', limit = 3)
@@ -93,16 +96,32 @@ internal class Downloads(private val context: Context, private val scope: Corout
         return r.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
     }
 
-    private fun said(tab: Tab, name: String?) {
+    /** The page that opened [tab], when [tab] is an empty window that never went anywhere. */
+    private fun opener(tab: Tab): Tab? = if (Address.isWeb(tab.url)) null else hub.tabs.firstOrNull { it.id == tab.opener }
+
+    private fun said(which: Tab, name: String?) {
+        val tab = opener(which) ?: which
+        if (tab !== which) hub.close(which)
         tab.tell(if (name != null) "a file went to the phone's Downloads: $name" else "a file could not be downloaded")
-        // The page seemed to be leaving and only handed over a file: it stays.
-        tab.view?.evaluateJavascript("(function(){var s=window[Symbol.for('launcher.page')];if(s)s.leaving=0})()", null)
+        hub.stayed(tab)
         val text = if (name != null) context.getString(R.string.browser_downloaded, name) else context.getString(R.string.browser_download_failed)
         android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     internal companion object {
         const val MAX_BYTES = 40_000_000
+
+        private val EXTENDED = Regex("""filename\*\s*=\s*([\w-]*)'[^']*'([^;]+)""", RegexOption.IGNORE_CASE)
+        private val PLAIN = Regex("""filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]+))""", RegexOption.IGNORE_CASE)
+
+        /** The name the server gave it. The one with accents comes in a form of its own, which Android's reader does not know. */
+        fun nameFrom(disposition: String?): String? {
+            val d = disposition ?: return null
+            EXTENDED.find(d)?.let { m ->
+                runCatching { java.net.URLDecoder.decode(m.groupValues[2].trim().replace("+", "%2B"), m.groupValues[1].ifBlank { "UTF-8" }) }.getOrNull()?.let { return it }
+            }
+            return PLAIN.find(d)?.let { m -> m.groupValues[1].replace(Regex("""\\(.)"""), "$1").ifBlank { m.groupValues[2].trim() } }?.takeIf { it.isNotBlank() }
+        }
 
         fun fileName(asked: String, mime: String): String {
             val clean = asked.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim(' ', '.').take(120)

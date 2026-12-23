@@ -19,6 +19,7 @@ internal class TabClient(private val hub: BrowserHub, private val tab: Tab) : We
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val scheme = request.url.scheme?.lowercase()
         if (scheme in INSIDE) return false
+        hub.stayed(tab)
         // Another app's address: only when a person's finger asked for it, never by the page alone.
         val by = hub.window
         if (by == null || hub.driven === tab || !request.hasGesture()) {
@@ -58,6 +59,7 @@ internal class TabClient(private val hub: BrowserHub, private val tab: Tab) : We
     /** Also when a page changes its own address without loading, as most systems do now. */
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
         tab.arrivals++
+        view.evaluateJavascript(hub.pageStart, null)
         if (url == "about:blank") return
         tab.canGoBack = view.canGoBack()
         tab.canGoForward = view.canGoForward()

@@ -377,6 +377,8 @@
     <string name="browser_camera">cámara</string>
     <string name="browser_microphone">micrófono</string>
     <string name="browser_location">ubicación</string>
+    <string name="browser_ok">OK</string>
+    <string name="browser_leave">¿Salir de esta página? Lo que rellenaste se pierde.</string>
     <string name="browser_yes">Sí</string>
     <string name="browser_no">No</string>
     <string name="browser_user">Usuario</string>

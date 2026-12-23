@@ -15,6 +15,17 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private class NoWindow(override val activity: android.app.Activity) : BrowserWindow {
+    override fun chooseFiles(params: android.webkit.WebChromeClient.FileChooserParams, answer: (Array<android.net.Uri>?) -> Unit) = answer(null)
+    override fun tellPerson(text: String, read: () -> Unit) = read()
+    override fun askText(question: String, start: String, answer: (String?) -> Unit) = answer(null)
+    override fun ask(question: String, answer: (Boolean) -> Unit) = answer(false)
+    override fun askLogin(where: String, answer: (Pair<String, String>?) -> Unit) = answer(null)
+    override fun permit(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
+    override fun fullscreen(view: android.view.View?, leave: () -> Unit) = Unit
+    override fun say(text: String) = Unit
+}
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class BrowserToolTest {
@@ -108,5 +119,39 @@ class BrowserToolTest {
         }
         assertEquals(tools.size, tools.map { it.name }.toSet().size)
         assertTrue("drag(from, to" in com.aura.launcher.ai.Assistant.PROMPT)
+    }
+
+    /** A sign-in box: opened by the page, no address of its own, closed when it is done. */
+    @Test fun aPopUpIsAPageAndGivesTheWorkBackWhenItCloses() {
+        val hub = BrowserHub(context, CoroutineScope(Dispatchers.Main))
+        val system = hub.open("https://sistema.com")
+        hub.drive(system)
+        val box = hub.open(opener = system)
+        assertFalse(box.blank)
+        hub.drive(box)
+        hub.close(box)
+        assertSame(system, hub.driven)
+        assertSame(system, hub.current)
+        hub.release()
+        assertNull(hub.driven)
+    }
+
+    @Test fun aRestedPageIsPutBackWhenTheScreenReturns() {
+        val hub = BrowserHub(context, CoroutineScope(Dispatchers.Main))
+        val tab = hub.open("https://a.com"); hub.wake(tab)
+        hub.trim(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        assertNull(tab.view)
+        val lives = tab.lives
+        hub.shownIn(NoWindow(org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).get()))
+        assertTrue(tab.lives > lives)
+    }
+
+    @Test fun theNameWithAccentsIsTheOneUsed() {
+        assertEquals("Relatório de torres.xlsx", Downloads.nameFrom("attachment; filename=\"Relatorio.xlsx\"; filename*=UTF-8''Relat%C3%B3rio%20de%20torres.xlsx"))
+        assertEquals("a \"b\".csv", Downloads.nameFrom("attachment; filename=\"a \\\"b\\\".csv\""))
+        assertEquals("simples.pdf", Downloads.nameFrom("inline; filename=simples.pdf"))
+        assertNull(Downloads.nameFrom("attachment")); assertNull(Downloads.nameFrom(null))
+        // A name is never a way out of the folder.
+        assertEquals("_.._x.txt", Downloads.fileName("/../x.txt", "text/plain"))
     }
 }

@@ -38,11 +38,13 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -136,10 +138,12 @@ internal fun BrowserScreen(
     }
 
     Box(Modifier.fillMaxSize().background(colors.paper)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+            // Under the address page the keyboard is not this page's business: it keeps its size.
+            .then(if (typing) Modifier else Modifier.imePadding())) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (tab != null) key(tab.id, tab.lives) {
-                    if (tab.blank) StartPage(hub, onOpen = { hub.go(tab, it) })
+                    if (tab.blank) StartPage(hub, onOpen = { tab.lent = false; hub.go(tab, it) })
                     else {
                         if (inFront) PageView(hub, tab)
                         tab.trouble?.let { Trouble(tab, it) { hub.reload(tab) } }
@@ -162,7 +166,7 @@ internal fun BrowserScreen(
             TabsPage(hub, onDone = { tabsOpen = false })
         }
         AnimatedVisibility(typing, enter = fadeIn(tween(120)), exit = fadeOut(tween(100)) + slideOutVertically { it / 8 }) {
-            AddressPage(hub, tab, onGo = { typed -> typing = false; hub.current?.let { hub.go(it, typed) } }, onClose = { typing = false })
+            AddressPage(hub, tab, onGo = { typed -> typing = false; hub.current?.let { it.lent = false; hub.go(it, typed) } }, onClose = { typing = false })
         }
         // The page itself stays clean; the paper is for what is ours.
         if (tab?.blank != false || tabsOpen || typing) PaperTexture()
@@ -365,7 +369,7 @@ internal fun Field(
             cursorBrush = SolidColor(colors.accent),
             visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(imeAction = action, autoCorrectEnabled = false),
-            keyboardActions = KeyboardActions(onAny = { onAction() }),
+            keyboardActions = if (action == ImeAction.Next) KeyboardActions.Default else KeyboardActions(onAny = { onAction() }),
             modifier = Modifier.fillMaxWidth().let { m -> if (focus != null) m.focusRequester(focus) else m },
         )
     }
@@ -374,30 +378,44 @@ internal fun Field(
 @Composable
 private fun Ask(q: Question, onAnswered: () -> Unit) {
     val colors = Aura.colors
-    var name by remember(q) { mutableStateOf("") }
+    var name by remember(q) { mutableStateOf((q as? Question.Text)?.start.orEmpty()) }
     var secret by remember(q) { mutableStateOf("") }
     fun answer(yes: Boolean) {
         onAnswered()
+        if (!yes) return q.drop()
         when (q) {
-            is Question.YesNo -> q.answer(yes)
-            is Question.Login -> q.answer(if (yes) name to secret else null)
+            is Question.Note -> q.read()
+            is Question.YesNo -> q.answer(true)
+            is Question.Text -> q.answer(name)
+            is Question.Login -> q.answer(name to secret)
         }
     }
     AlertDialog(
         onDismissRequest = { answer(false) },
         containerColor = colors.surfaceRaised,
         text = {
-            when (q) {
-                is Question.YesNo -> Text(q.text, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
-                is Question.Login -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(q.where, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                    Field(name, { name = it }, stringResource(R.string.browser_user))
-                    Field(secret, { secret = it }, stringResource(R.string.browser_password), action = ImeAction.Done, hidden = true) { answer(true) }
+            // A page may say a great deal; it scrolls instead of pushing the buttons away.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                when (q) {
+                    is Question.Note -> Text(q.text, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+                    is Question.YesNo -> Text(q.text, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+                    is Question.Text -> {
+                        Text(q.text, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+                        Field(name, { name = it }, "", action = ImeAction.Done) { answer(true) }
+                    }
+                    is Question.Login -> {
+                        Text(q.where, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                        Field(name, { name = it }, stringResource(R.string.browser_user))
+                        Field(secret, { secret = it }, stringResource(R.string.browser_password), action = ImeAction.Done, hidden = true) { answer(true) }
+                    }
                 }
             }
         },
-        confirmButton = { TextButton({ answer(true) }) { Text(stringResource(if (q is Question.Login) R.string.mcp_login else R.string.browser_yes), color = colors.ink) } },
-        dismissButton = { TextButton({ answer(false) }) { Text(stringResource(R.string.browser_no), color = colors.inkMuted) } },
+        confirmButton = {
+            val label = when (q) { is Question.Note, is Question.Text -> R.string.browser_ok; is Question.YesNo -> R.string.browser_yes; is Question.Login -> R.string.mcp_login }
+            TextButton({ answer(true) }) { Text(stringResource(label), color = colors.ink) }
+        },
+        dismissButton = if (q is Question.Note) null else { { TextButton({ answer(false) }) { Text(stringResource(R.string.browser_no), color = colors.inkMuted) } } },
     )
 }
 

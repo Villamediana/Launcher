@@ -149,13 +149,27 @@
   // ------------------------------------------------------------ outline --
   const SKIP = /^(script|style|noscript|template|head|meta|link|svg|canvas|video|audio|object)$/;
 
+  /** Really on the screen: not see-through, not parked outside it. The box itself may be empty and its child the one drawn. */
+  function shown(el, deep = 2) {
+    if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, opacityProperty: true, checkVisibilityCSS: true, visibilityProperty: true })) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width > 1 && r.height > 1 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth) return true;
+    return deep > 0 && [...el.children].some((c) => shown(c, deep - 1));
+  }
+
   /** The box in front of everything (a dialog, a sheet), when there is one. */
   function front() {
     let best = null;
     for (const d of document.querySelectorAll('dialog[open], [aria-modal="true"], [role="dialog"], [role="alertdialog"]')) {
-      if (seen(d) && !(best && best.contains(d) && !d.matches('[aria-modal="true"], dialog[open]'))) best = d;
+      if (shown(d) && !(best && best.contains(d) && !d.matches('[aria-modal="true"], dialog[open]'))) best = d;
     }
     return best;
+  }
+
+  /** The same, when it locks the page behind it. A cookie banner calls itself a dialog too, and locks nothing. */
+  function lock() {
+    const f = front();
+    return f && (f.matches('[aria-modal="true"]') || f.matches('dialog:modal')) ? f : null;
   }
 
   function outline(root, budget, except) {
@@ -223,7 +237,7 @@
   function page(budget) {
     const f = front();
     const body = document.body || document.documentElement;
-    const modal = f && (f.matches('[aria-modal="true"]') || f.matches('dialog:modal'));
+    const modal = lock();
     let o = outline(f || body, f && !modal ? budget / 3 : budget);
     // A banner that calls itself a dialog does not lock the page: both are told.
     if (f && !modal) {
@@ -252,12 +266,13 @@
     }
     const q = norm(text);
     if (!q) return null;
-    const f = front();
+    const f = lock();
     let best = null, top = 0;
     for (const d of docs()) for (const el of all(d.body || d.documentElement)) {
       if (SKIP.test(el.localName)) continue;
       const k = kind(el);
       if (only === 'edit' && !el.matches(EDIT)) continue;
+      if (only === 'option' && !el.matches('[role="option"], [role="menuitem"], [role="menuitemradio"], [role="treeitem"], [role="listbox"] *, [role="menu"] *')) continue;
       const leaf = !k && el.childElementCount === 0;
       if (!k && !leaf) continue;
       const n = norm(k ? name(el) : el.textContent);
@@ -276,6 +291,26 @@
     const el = find(what, only);
     if (el) return el;
     throw new Error(typeof what === 'number' ? `there is no [${what}] on this page any more` : `nothing on this page is called ${JSON.stringify(String(what))}`);
+  }
+
+  /** The same, giving a page that is still drawing itself a moment to have it. */
+  async function meet(what, only, ms = 4000) {
+    const until = Date.now() + ms;
+    for (;;) {
+      go();
+      const el = find(what, only);
+      if (el) return el;
+      if (typeof what === 'number' || Date.now() > until) return need(what, only);
+      await sleep(120);
+    }
+  }
+
+  /** A button often wakes up a moment after the last field is filled. */
+  async function ready(el, ms = 3000) {
+    const control = el.closest('button, input, select, textarea, fieldset, [aria-disabled]') || el;
+    const off = () => control.disabled || control.getAttribute('aria-disabled') === 'true';
+    for (const until = Date.now() + ms; off() && Date.now() < until;) { go(); await sleep(100); }
+    if (off()) throw new Error(`${JSON.stringify(cut(name(control), 60))} is disabled`);
   }
 
   /** Hands: asked of the launcher, which touches the glass and types for real. */
@@ -305,19 +340,14 @@
       await sleep(60);
       return;
     }
-    let el = need(what);
-    // The words on a control are often in a child or in its label: act on the control.
-    if (!kind(el)) el = el.closest('a[href], button, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], label, [onclick], [tabindex]') || el;
-    if (el.disabled) throw new Error(`${JSON.stringify(cut(name(el), 60))} is disabled`);
+    // The words may be in a child of the control: a tap on them reaches it all the same.
+    const el = await meet(what);
+    await ready(el);
     if (el.localName === 'select') throw new Error('that is a list: use pick(it, "option")');
     el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     await sleep(50);
-    const b = box(el);
-    const p = { x: b.x + b.w / 2, y: b.y + Math.min(b.h / 2, 200) };
-    const inside = p.x >= 0 && p.y >= 0 && p.x < innerWidth && p.y < innerHeight;
-    const topmost = inside && el.ownerDocument === document ? document.elementFromPoint(p.x, p.y) : el;
-    const covered = topmost && topmost !== el && !el.contains(topmost) && !topmost.contains(el) && !(topmost.getRootNode() instanceof ShadowRoot) && !topmost.shadowRoot;
-    if (touchable && inside && b.w > 1 && b.h > 1 && !covered) {
+    const p = touchable ? bare(el) : null;
+    if (p) {
       let landed = false;
       const view = el.ownerDocument.defaultView;
       const mark = () => { landed = true; };
@@ -329,6 +359,26 @@
     }
     press(el);
     await sleep(60);
+  }
+
+  /**
+   * A point of the element with nothing over it, or null. Not simply its middle:
+   * a link that wraps to a second line has its middle on somebody else's words.
+   */
+  function bare(el) {
+    const own = el.getBoundingClientRect(), at = box(el);
+    const rects = [...el.getClientRects()].filter((r) => r.width > 1 && r.height > 1).sort((a, b) => b.width * b.height - a.width * a.height).slice(0, 4);
+    const root = el.getRootNode().elementFromPoint ? el.getRootNode() : el.ownerDocument;
+    const V = el.ownerDocument.defaultView;
+    for (const r of rects) for (const [fx, fy] of [[0.5, 0.5], [0.15, 0.5], [0.85, 0.5], [0.5, 0.2]]) {
+      const x = r.left + r.width * fx, y = r.top + Math.min(r.height * fy, 200);
+      if (x < 0 || y < 0 || x >= V.innerWidth || y >= V.innerHeight) continue;
+      const hit = root.elementFromPoint(x, y);
+      if (!hit || !(hit === el || el.contains(hit) || el.labels && [...el.labels].some((l) => l.contains(hit)))) continue;
+      const g = { x: x - own.left + at.x, y: y - own.top + at.y };
+      if (g.x >= 0 && g.y >= 0 && g.x < innerWidth && g.y < innerHeight) return g;
+    }
+    return null;
   }
 
   /** The same without a finger, for a page nobody is looking at. */
@@ -355,7 +405,7 @@
   /** Where on the glass: a point [x, y], or the middle of something. */
   async function spot(what) {
     if (Array.isArray(what)) return what;
-    const el = need(what);
+    const el = await meet(what);
     el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     await sleep(50);
     const b = box(el);
@@ -383,11 +433,13 @@
   /** Writes in a field, replacing what is there. { enter: true } sends it; { add: true } keeps what was there. */
   async function type(what, text, { enter = false, add = false } = {}) {
     go();
-    let el = need(what, typeof what === 'string' && find(what, 'edit') ? 'edit' : undefined);
+    let el = await meet(what);
+    if (typeof what === 'string') el = find(what, 'edit') || el;
     if (!el.matches(EDIT)) el = el.control || el.querySelector(EDIT) || (el.closest('label, form, div') || el).querySelector(EDIT) || el;
     if (el.localName === 'select') return pick(el, text);
     if (!el.matches(EDIT) && !el.isContentEditable) throw new Error(`${JSON.stringify(cut(name(el), 60))} is not a field`);
-    if (el.disabled || el.readOnly) throw new Error(`${JSON.stringify(cut(name(el), 60))} cannot be written in`);
+    await ready(el);
+    if (el.readOnly) throw new Error(`${JSON.stringify(cut(name(el), 60))} cannot be written in`);
     text = String(text);
     const D = el.ownerDocument, W = D.defaultView;
     el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -405,7 +457,7 @@
         if (text) D.execCommand('insertText', false, text); else D.execCommand('delete');
       }
       // A masked field ("(11) 9…") writes its own version of it: that is not a miss.
-      if (el.value !== want && el.value.replace(/\W/g, '') !== want.replace(/\W/g, '')) setValue(el, want);
+      if (el.value !== want && (!el.value || el.value.replace(/\W/g, '') !== want.replace(/\W/g, ''))) setValue(el, want);
       else el.dispatchEvent(new W.Event('change', { bubbles: true, composed: true }));
     }
     await sleep(40);
@@ -422,8 +474,15 @@
   /** Chooses in a list. */
   async function pick(what, option) {
     go();
-    const el = need(what);
-    if (el.localName !== 'select') { await tap(el); await wait(option, 4000); return tap(option); }
+    const el = await meet(what);
+    if (el.localName !== 'select') {
+      // The list may be drawn anywhere on the page, and what is chosen now is written on the control itself.
+      await tap(el);
+      const until = Date.now() + 4000;
+      let o = null;
+      while (!(o = find(option, 'option')) && Date.now() < until) { go(); await sleep(120); }
+      return tap(o || option);
+    }
     const q = norm(option);
     const o = [...el.options].find((o) => norm(o.text) === q || o.value === String(option)) || [...el.options].find((o) => norm(o.text).includes(q));
     if (!o) throw new Error(`no ${JSON.stringify(String(option))} in that list: ${[...el.options].map((o) => one(o.text)).slice(0, 40).join(' | ')}`);
@@ -438,7 +497,7 @@
     const until = Date.now() + ms;
     for (;;) {
       go();
-      const v = typeof what === 'function' ? await what() : find(what) || norm((front() || document.body).innerText).includes(norm(what));
+      const v = typeof what === 'function' ? await what() : find(what) || norm((lock() || document.body).innerText).includes(norm(what));
       if (v) return v === true ? undefined : v;
       if (Date.now() > until) throw new Error(`waited ${Math.round(ms / 1000)} s and ${typeof what === 'function' ? 'it did not happen' : JSON.stringify(what) + ' did not appear'}`);
       await sleep(120);
@@ -448,7 +507,7 @@
   /** "down", "up", "end", "top", or to something. */
   async function scroll(to = 'down') {
     go();
-    if (to !== 'down' && to !== 'up' && to !== 'end' && to !== 'top') { need(to).scrollIntoView({ block: 'center', behavior: 'instant' }); return sleep(150); }
+    if (to !== 'down' && to !== 'up' && to !== 'end' && to !== 'top') { (await meet(to)).scrollIntoView({ block: 'center', behavior: 'instant' }); return sleep(150); }
     // The page itself, or the pane that scrolls inside it.
     let e = document.scrollingElement || document.documentElement;
     if (e.scrollHeight <= innerHeight + 4) {
@@ -465,7 +524,7 @@
   const show = () => page(20000).lines.join('\n');
 
   /** All the words of the page, or of one part of it. */
-  const read = (what) => (what === undefined ? front() || document.body : need(what)).innerText.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  const read = (what) => (what === undefined ? lock() || document.body : need(what)).innerText.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 
   /** Until the page has stopped moving: loaded, answered by its server, and nothing changed for a moment. */
   async function settle(quiet = 300, most = 6000) {

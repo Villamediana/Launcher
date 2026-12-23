@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.aura.launcher.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,6 +31,10 @@ interface BrowserWindow {
     val activity: Activity
     /** The files picked, or null when the person gave up. */
     fun chooseFiles(params: android.webkit.WebChromeClient.FileChooserParams, answer: (Array<android.net.Uri>?) -> Unit)
+    /** Something the page says, until the person has read it. */
+    fun tellPerson(text: String, read: () -> Unit)
+    /** A line of text the page asks for; null when the person gave up. */
+    fun askText(question: String, start: String, answer: (String?) -> Unit)
     /** A yes or no, in a dialog. */
     fun ask(question: String, answer: (Boolean) -> Unit)
     /** A name and a password, for a system that asks before showing any page. */
@@ -56,7 +61,9 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     val store = BrowserStore(File(app.filesDir, "browser"))
     val driver = PageDriver(app)
     private val backstage = Backstage(app)
-    internal val downloads = Downloads(app, scope, driver)
+    internal val downloads = Downloads(this, app, scope, driver)
+    /** See res/raw/files.js. */
+    internal val pageStart: String by lazy { app.resources.openRawResource(R.raw.files).bufferedReader().use { it.readText() } }
 
     val tabs = mutableStateListOf<Tab>()
     var current by mutableStateOf<Tab?>(null)
@@ -87,7 +94,7 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     /** Opens [url] ("" is the start page) in a new tab, next to the one it came from. */
     fun open(url: String = "", opener: Tab? = null, show: Boolean = true): Tab {
         // One empty tab is enough.
-        if (url.isEmpty()) tabs.firstOrNull { it.blank }?.let { if (show) select(it); return it }
+        if (url.isEmpty() && opener == null) tabs.firstOrNull { it.blank }?.let { if (show) select(it); return it }
         val tab = Tab(++lastId, url, opener = opener?.id)
         tabs.add(if (opener != null) (tabs.indexOf(opener) + 1).coerceAtLeast(0) else tabs.size, tab)
         if (show) select(tab)
@@ -106,11 +113,15 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
         val i = tabs.indexOf(tab)
         if (i < 0) return
         tabs.remove(tab)
-        if (driven === tab) driven = null
+        val atWork = driven === tab
+        if (atWork) driven = null
+        if (tab.view?.parent === home) home = null
         drop(tab)
         if (current === tab) (tabs.firstOrNull { it.id == tab.opener } ?: tabs.getOrNull(i) ?: tabs.lastOrNull()).let { next ->
             current = null
             if (next != null) select(next)
+            // A sign-in box that did its job closes itself: the assistant goes back to the page that opened it.
+            if (atWork && next != null && next.id == tab.opener) drive(next)
         }
         saveSoon()
     }
@@ -176,7 +187,7 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
         tab.view = view
         val back = tab.asleep
         tab.asleep = null
-        if (back == null || view.restoreState(back) == null) if (!tab.blank) view.loadUrl(tab.url)
+        if (back == null || view.restoreState(back) == null) if (tab.url.isNotEmpty()) view.loadUrl(tab.url)
         thin(keep = tab)
         return view
     }
@@ -227,8 +238,9 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
         tabs.forEach { it.livesIn(w.activity) }
         current?.let { tab ->
             tab.view?.onResume()
-            // While the screen was away the page went to the card or backstage: it is put back in its place.
-            if (tab.view != null && tab.view?.parent !== home) tab.lives++
+            // While the screen was away the page went to the card or backstage, or was put to
+            // rest for its memory: either way it has to be put back in its place.
+            if (tab.view == null || tab.view?.parent !== home) tab.lives++
         }
     }
 
@@ -245,19 +257,26 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
 
     /** Puts the tab's page in [frame], taking it from wherever it was. */
     fun mount(tab: Tab, frame: FrameLayout) {
-        val view = wake(tab)
+        // The phone's WebView can be missing for a moment while the store updates it. A page that
+        // does not open is a page that does not open; the launcher must not go with it.
+        val view = runCatching { wake(tab) }.getOrElse { tab.trouble = it.message ?: "WebView"; return }
         if (view.parent === frame) return
         tab.leaveParent()
         frame.removeAllViews()
         frame.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         view.onResume()
-        if (window != null) home = frame
+        if (window != null) {
+            home = frame
+            // Looked at by the person, it is theirs now.
+            if (tab !== driven) tab.lent = false
+        }
     }
 
     /** Where the browser's own screen shows its page. */
     private var home: FrameLayout? = null
 
     fun unmount(tab: Tab, frame: FrameLayout) {
+        if (home === frame) home = null
         if (tab.view?.parent !== frame) return
         tab.leaveParent()
         // The person looked away; the assistant goes on where it was.
@@ -343,6 +362,12 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /** The page seemed to be leaving and is not (it handed over a file, or an address for another app). */
+    internal fun stayed(tab: Tab) {
+        tab.loading = false
+        tab.view?.evaluateJavascript("(function(){var s=window[Symbol.for('launcher.page')];if(s)s.leaving=0})()", null)
+    }
+
     // ------------------------------------------------------------- saving --
 
     internal fun arrived(tab: Tab) {
@@ -365,7 +390,7 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     }
 
     fun save() {
-        store.keepTabs(tabs.filterNot { it.blank }.map { it.saved() }, current?.id ?: 0)
+        store.keepTabs(tabs.filter { Address.isWeb(it.url) }.map { it.saved() }, current?.id ?: 0)
         scope.launch { withContext(Dispatchers.IO) { store.write() } }
     }
 

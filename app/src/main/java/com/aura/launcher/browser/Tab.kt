@@ -63,8 +63,12 @@ class Tab(val id: Long, url: String, title: String = "", desktop: Boolean = fals
     internal val news = ArrayDeque<String>()
     internal fun tell(what: String) { news.addLast(what); while (news.size > 8) news.removeFirst() }
 
-    val blank: Boolean get() = url.isEmpty()
-    val name: String get() = title.ifBlank { if (blank) "" else Address.host(url) }
+    /** The start page. A pop-up has no address either until it goes somewhere, but it is a page, often written on the spot. */
+    val blank: Boolean get() = url.isEmpty() && opener == null
+    val name: String get() = title.ifBlank { if (url.isEmpty()) "" else Address.host(url) }
+
+    /** Opened by the assistant for itself: it may take it somewhere else later. The person's own tabs it leaves where they are. */
+    internal var lent = false
 
     fun saved() = SavedTab(id, url, title, desktop)
 

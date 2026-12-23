@@ -114,7 +114,7 @@ class PageDriver(private val context: Context) {
     /** The page once it is still, as words. Follows it through redirects. */
     suspend fun page(tab: Tab, budget: Int = PAGE_BUDGET): PageNow? = withTimeoutOrNull(ARRIVE_LIMIT_MS) {
         while (true) {
-            if (tab.trouble != null) return@withTimeoutOrNull null
+            if (tab.trouble != null || tab.view == null) return@withTimeoutOrNull null
             when (val ran = run(tab, "await settle(); return page($budget);", 15_000)) {
                 is Ran.Done -> {
                     val now = ran.value?.let { runCatching { JSON.decodeFromString<PageNow>(it) }.getOrNull() }
@@ -154,10 +154,12 @@ class PageDriver(private val context: Context) {
     /** A finger down on the first point, along the others if there are more, and up at the end. */
     private suspend fun finger(view: WebView, path: List<List<Double>>, ms: Long) {
         val density = view.resources.displayMetrics.density
+        val right = (view.width - 1f).coerceAtLeast(0f)
+        val bottom = (view.height - 1f).coerceAtLeast(0f)
         val points = path.filter { it.size >= 2 }.map { (x, y) ->
-            (x * density).toFloat().coerceIn(0f, view.width - 1f) to (y * density).toFloat().coerceIn(0f, view.height - 1f)
+            (x * density).toFloat().coerceIn(0f, right) to (y * density).toFloat().coerceIn(0f, bottom)
         }
-        if (points.isEmpty()) return
+        if (points.isEmpty() || view.height <= 0) return
         val down = SystemClock.uptimeMillis()
         fun send(action: Int, at: Pair<Float, Float>) {
             val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at.first, at.second, 0)
@@ -192,7 +194,7 @@ class PageDriver(private val context: Context) {
     /** The way a keyboard app writes, accents and emoji included; as key presses when no field is listening. */
     private suspend fun typeInto(view: WebView, text: String) {
         val field = runCatching { view.onCreateInputConnection(EditorInfo()) }.getOrNull()
-        if (field != null && field.commitText(text, 1)) return
+        if (field != null && runCatching { field.commitText(text, 1) }.getOrDefault(false)) return
         val map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
         for (c in text) { map.getEvents(charArrayOf(c))?.forEach(view::dispatchKeyEvent); delay(12) }
     }

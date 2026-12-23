@@ -31,8 +31,7 @@ internal class TabChrome(private val hub: BrowserHub, private val tab: Tab) : We
 
     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, result: Message): Boolean {
         if (!isUserGesture && hub.driven !== tab) return false
-        val next = hub.open(url = "about:blank", opener = tab)
-        next.url = ""
+        val next = hub.open(opener = tab)
         (result.obj as WebView.WebViewTransport).webView = hub.wake(next)
         result.sendToTarget()
         if (hub.driven === tab) { tab.tell("the page opened a new tab, ${hub.tabs.indexOf(next) + 1}, now in front"); hub.drive(next) }
@@ -75,35 +74,50 @@ internal class TabChrome(private val hub: BrowserHub, private val tab: Tab) : We
 
     override fun onHideCustomView() { hub.window?.fullscreen(null) {} }
 
-    // -- dialogs: the person's go to the person; the assistant's are answered here and told to it --
+    // -- dialogs: the assistant's are answered here and told to it; the person's are ours to draw --
+    // (the WebView's own only show when its context is an activity itself, and are otherwise answered "no" unseen)
 
     private val byHand get() = hub.driven !== tab
 
     override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
-        if (byHand) return hub.window == null && run { result.confirm(); true }
-        tab.tell("the page said: \"${message.orEmpty().take(300)}\"")
-        result.confirm()
+        val by = hub.window
+        when {
+            !byHand -> { tab.tell("the page said: \"${message.orEmpty().take(300)}\""); result.confirm() }
+            by == null -> result.confirm()
+            else -> by.tellPerson(message.orEmpty()) { result.confirm() }
+        }
         return true
     }
 
     override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
-        if (byHand) return hub.window == null && run { result.cancel(); true }
-        val yes = tab.sayYes
-        tab.tell("the page asked \"${message.orEmpty().take(300)}\" and was told ${if (yes) "yes" else "no (send yes: true with the script if the person wants it)"}")
-        if (yes) result.confirm() else result.cancel()
+        val by = hub.window
+        fun answer(yes: Boolean) = if (yes) result.confirm() else result.cancel()
+        when {
+            !byHand -> {
+                val yes = tab.sayYes
+                tab.tell("the page asked \"${message.orEmpty().take(300)}\" and was told ${if (yes) "yes" else "no (send yes: true with the script if the person wants it)"}")
+                answer(yes)
+            }
+            by == null -> answer(false)
+            else -> by.ask(message.orEmpty(), ::answer)
+        }
         return true
     }
 
     override fun onJsPrompt(view: WebView, url: String?, message: String?, default: String?, result: JsPromptResult): Boolean {
-        if (byHand) return hub.window == null && run { result.cancel(); true }
-        tab.tell("the page asked for a text (\"${message.orEmpty().take(200)}\") and got none")
-        result.cancel()
+        val by = hub.window
+        when {
+            !byHand -> { tab.tell("the page asked for a text (\"${message.orEmpty().take(200)}\") and got none"); result.cancel() }
+            by == null -> result.cancel()
+            else -> by.askText(message.orEmpty(), default.orEmpty()) { if (it == null) result.cancel() else result.confirm(it) }
+        }
         return true
     }
 
     override fun onJsBeforeUnload(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
-        if (byHand && hub.window != null) return false
-        result.confirm()
+        val by = hub.window
+        if (!byHand || by == null) result.confirm()
+        else by.ask(by.activity.getString(R.string.browser_leave)) { if (it) result.confirm() else { result.cancel(); hub.stayed(tab) } }
         return true
     }
 

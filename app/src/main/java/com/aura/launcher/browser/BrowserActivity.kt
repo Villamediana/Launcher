@@ -32,8 +32,13 @@ import com.aura.launcher.ui.theme.isDark
 
 /** Something the page wants the person to answer, over everything. */
 internal sealed interface Question {
-    data class YesNo(val text: String, val answer: (Boolean) -> Unit) : Question
-    data class Login(val where: String, val answer: (Pair<String, String>?) -> Unit) : Question
+    /** What the page would have been told had nobody answered: it never waits for ever. */
+    fun drop()
+
+    data class Note(val text: String, val read: () -> Unit) : Question { override fun drop() = read() }
+    data class YesNo(val text: String, val answer: (Boolean) -> Unit) : Question { override fun drop() = answer(false) }
+    data class Text(val text: String, val start: String, val answer: (String?) -> Unit) : Question { override fun drop() = answer(null) }
+    data class Login(val where: String, val answer: (Pair<String, String>?) -> Unit) : Question { override fun drop() = answer(null) }
 }
 
 /**
@@ -124,7 +129,7 @@ class BrowserActivity : ComponentActivity(), BrowserWindow {
         // Whoever was waiting for an answer gets one: a page left hanging never asks again.
         onFiles?.invoke(null)
         onPermit?.invoke(false)
-        when (val q = question) { is Question.YesNo -> q.answer(false); is Question.Login -> q.answer(null); null -> Unit }
+        question?.drop()
         super.onDestroy()
     }
 
@@ -142,12 +147,15 @@ class BrowserActivity : ComponentActivity(), BrowserWindow {
         runCatching { files.launch(intent) }.onFailure { onFiles = null; answer(null) }
     }
 
-    override fun ask(question: String, answer: (Boolean) -> Unit) {
-        (this.question as? Question.YesNo)?.answer?.invoke(false)
-        this.question = Question.YesNo(question, answer)
+    private fun put(q: Question) {
+        question?.drop()
+        question = q
     }
 
-    override fun askLogin(where: String, answer: (Pair<String, String>?) -> Unit) { question = Question.Login(where, answer) }
+    override fun tellPerson(text: String, read: () -> Unit) = put(Question.Note(text, read))
+    override fun ask(question: String, answer: (Boolean) -> Unit) = put(Question.YesNo(question, answer))
+    override fun askText(question: String, start: String, answer: (String?) -> Unit) = put(Question.Text(question, start, answer))
+    override fun askLogin(where: String, answer: (Pair<String, String>?) -> Unit) = put(Question.Login(where, answer))
 
     override fun permit(permissions: List<String>, answer: (Boolean) -> Unit) {
         val missing = permissions.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }

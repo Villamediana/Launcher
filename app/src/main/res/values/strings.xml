@@ -401,6 +401,8 @@
     <string name="browser_camera">camera</string>
     <string name="browser_microphone">microphone</string>
     <string name="browser_location">location</string>
+    <string name="browser_ok">OK</string>
+    <string name="browser_leave">Leave this page? What was filled in will be lost.</string>
     <string name="browser_yes">Yes</string>
     <string name="browser_no">No</string>
     <string name="browser_user">User</string>
