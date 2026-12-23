@@ -138,7 +138,7 @@ object AssistToolbox {
     fun all(app: AuraApp): List<AssistTool> = buildList {
         addAll(PhoneTools.all(app))
         addAll(DeviceTools.all())
-        add(com.aura.launcher.browser.BrowserTool(app.browser))
+        add(com.aura.launcher.browser.BrowserTool { app.browser })
         addAll(com.aura.launcher.ai.memory.MemoryTools.all(app.memory))
         addAll(com.aura.launcher.ai.mcp.McpTools.all(app.mcp, map { it.name }.toSet()))
     }
@@ -471,6 +471,7 @@ class Assistant(
             // A chain resends everything it gathered with every step. From the second
             // step on it is kept in the cache as it grows, and the next one reads it
             // at a tenth of the price. One question, one answer: nothing extra is written.
+            lighten(turn)
             val growing = round >= 2 || (round == 1 && (chaining || longHaul))
             val reply = foundry().respond(body(thinking, prefix, toolJson, past + turn, growing = growing)) { event ->
                 when (event) {
@@ -650,11 +651,15 @@ class Assistant(
             // Pictures and files are not carried into later questions (the cost): only their names.
             val question = objects.firstOrNull { it.str("type") == "message" && it.str("role") == "user" }?.let(::withoutMedia) ?: return emptyList()
             val outputs = objects.filter { it.str("type") == "function_call_output" }.associate { it.str("call_id") to it.str("output").orEmpty() }
-            val did = objects.filter { it.str("type") == "function_call" && it.str("call_id") in outputs }.map { c ->
+            val calls = objects.filter { it.str("type") == "function_call" && it.str("call_id") in outputs }
+            val lastPage = calls.lastOrNull { it.str("name") == BROWSER }
+            val did = calls.map { c ->
+                // Each step in the browser is a script and a page: what stays is what it was for, and where it ended.
+                if (c.str("name") == BROWSER && c !== lastPage) return@map "$BROWSER: " + runCatching { Json.parseToJsonElement(c.str("arguments")!!).jsonObject.str("doing") }.getOrNull().orEmpty()
                 val o = if (c.str("name") == "memory_secret") "[secret read — ask memory_secret again if needed]"
                 else outputs[c.str("call_id")].orEmpty().let { if (it.length > MAX_KEPT_OUTPUT) it.take(MAX_KEPT_OUTPUT) + "…" else it }
                 "${c.str("name")}(${c.str("arguments")}) → $o"
-            }
+            }.let(::gist)
             val answer = objects.filter { it.str("type") == "message" && it.str("role") == "assistant" }.joinToString("") { m ->
                 (m["content"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.str("text") }.joinToString("")
             }.ifBlank { shown?.answer?.takeIf { it.isNotBlank() }?.let { "$it …" }.orEmpty() }
@@ -667,6 +672,37 @@ class Assistant(
             }
             return listOf(question, assistantText((notes.joinToString("\n") { "[$it]" } + "\n" + answer).trim()))
         }
+
+        /** A long task is remembered by how it began and how it ended, not step by step in every question after it. */
+        private fun gist(did: List<String>): List<String> =
+            if (did.size <= MAX_KEPT_STEPS) did else did.take(2) + "(${did.size - MAX_KEPT_STEPS} more steps)" + did.takeLast(MAX_KEPT_STEPS - 2)
+
+        /**
+         * Keeps a long task from dragging everything it has seen along with it.
+         * Pictures and old results are let go in batches, not one at a time:
+         * each time something early changes, what comes after it leaves the
+         * cache and is paid for in full once.
+         */
+        internal fun lighten(turn: MutableList<JsonElement>) {
+            val pictures = turn.indices.filter { i -> (turn[i] as? JsonObject)?.let { it.str("role") == "user" && CAPTURED in it.toString().take(400) } == true }
+            if (pictures.size > MAX_PICTURES) pictures.dropLast(1).forEach { turn[it] = Foundry.userText("[An earlier picture, no longer here]") }
+            val results = turn.indices.filter { (turn[it] as? JsonObject)?.str("type") == "function_call_output" }
+            if (results.sumOf { (turn[it] as JsonObject).str("output").orEmpty().length } <= MAX_RESULTS) return
+            results.dropLast(KEEP_RESULTS).forEach { i ->
+                val o = turn[i] as JsonObject
+                val out = o.str("output").orEmpty()
+                if (out.length > OLD_RESULT) turn[i] = Foundry.callOutput(o.str("call_id").orEmpty(), out.take(OLD_RESULT) + "… (older result, cut)")
+            }
+        }
+
+        private const val CAPTURED = "[What your function just captured"
+        private const val BROWSER = "browser"
+        private const val MAX_KEPT_STEPS = 12
+        private const val MAX_PICTURES = 6
+        /** Characters of results one question may carry, about fifty thousand tokens. */
+        private const val MAX_RESULTS = 200_000
+        private const val KEEP_RESULTS = 8
+        private const val OLD_RESULT = 400
 
         /** The question with its pictures and files replaced by a note of what was there. */
         private fun withoutMedia(message: JsonObject): JsonObject {

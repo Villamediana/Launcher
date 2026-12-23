@@ -139,4 +139,14 @@ class FoundryStreamTest {
         assertTrue(error is FoundryError)
         assertEquals(1, server.requestCount)
     }
+
+    /** A minute of silence is an answer too: waiting, and paying, three times over helps nobody. */
+    @Test fun aSilenceIsNotAskedAgain() = runBlocking {
+        val impatient = FoundryClient.DEFAULT_HTTP.newBuilder().readTimeout(300, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+        server.enqueue(MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.NO_RESPONSE))
+        server.enqueue(sse(*fine))
+        val error = runCatching { FoundryClient({ server.url("/").toString() }, { "k" }, impatient).respond(body) }.exceptionOrNull()
+        assertTrue(error.toString(), error is FoundryError && error.offline)
+        assertEquals(1, server.requestCount)
+    }
 }

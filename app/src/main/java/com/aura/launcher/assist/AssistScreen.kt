@@ -652,16 +652,19 @@ private fun AttachButton(tint: Color, onPick: (AttachKind) -> Unit) {
 @Composable
 private fun smooth(text: String, live: Boolean): String {
     var shown by remember { androidx.compose.runtime.mutableIntStateOf(if (live) 0 else text.length) }
-    LaunchedEffect(text, live) {
-        if (!live && shown >= text.length) return@LaunchedEffect
-        while (shown < text.length) {
-            // Thirty steps a second read as writing; one per frame was laying the
-            // whole answer out again up to 120 times a second.
-            kotlinx.coroutines.delay(33)
-            val behind = text.length - shown
-            shown += maxOf(4, behind / 4)
+    // One writer for the whole answer, reading where the text is now. Started again with
+    // each piece that arrived, it never got past its own pause: words that come faster
+    // than it writes kept it from writing at all until the answer was over.
+    val latest by rememberUpdatedState(text)
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { latest.length }.collect {
+            while (shown < latest.length) {
+                // Thirty steps a second read as writing; one per frame was laying the
+                // whole answer out again up to 120 times a second.
+                kotlinx.coroutines.delay(33)
+                shown = minOf(latest.length, shown + maxOf(4, (latest.length - shown) / 4))
+            }
         }
-        shown = text.length
     }
     return text.take(shown.coerceAtMost(text.length))
 }

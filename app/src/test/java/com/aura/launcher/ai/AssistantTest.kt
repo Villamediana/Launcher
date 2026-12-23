@@ -538,4 +538,35 @@ class AssistantTest {
         assertTrue(turn.browsed)
         assertEquals(listOf("explicit", "implicit", "implicit"), List(3) { cacheMode(server.takeRequest().body.readUtf8()) })
     }
+
+    /** A hundred steps later the question still fits: old pictures and results go, the latest stay. */
+    @Test fun aLongTaskDoesNotDragEverythingAlong() {
+        val turn = ArrayList<kotlinx.serialization.json.JsonElement>()
+        turn += Attachment.message("baixa o relatório", listOf(Attachment("foto.jpg", "image/jpeg", byteArrayOf(1))))
+        repeat(60) { n ->
+            turn += Foundry.callOutput("c$n", "página $n " + "x".repeat(6_000))
+            if (n % 8 == 0) turn += Attachment.message("[What your function just captured, for you to look at]", listOf(Attachment("browser", "image/jpeg", byteArrayOf(2))))
+            Assistant.lighten(turn)
+        }
+        val text = turn.joinToString("") { it.toString() }
+        assertTrue("${text.length}", text.length < 330_000)
+        assertTrue("página 59 xxx" in text)
+        assertTrue(turn.count { "input_image" in it.toString() } in 2..7)
+        // What the person sent is theirs: it stays.
+        assertTrue("input_image" in turn.first().toString())
+        assertEquals(60, turn.count { "function_call_output" in it.toString() })
+    }
+
+    @Test fun aLongTaskIsRememberedByItsGist() {
+        val items = ArrayList<kotlinx.serialization.json.JsonElement>()
+        items += Foundry.userText("baixa o relatório")
+        repeat(40) { n ->
+            items += Json.parseToJsonElement("""{"type":"function_call","name":"browser","call_id":"b$n","arguments":"{\"doing\":\"passo $n\",\"script\":\"return 'segredo do script'\"}"}""")
+            items += Foundry.callOutput("b$n", "Página $n " + "y".repeat(5_000))
+        }
+        val kept = Assistant.compact(items, Turn("baixa o relatório", answer = "Pronto.")).last().toString()
+        assertTrue("${kept.length}", kept.length < 3_500)
+        assertTrue("passo 0" in kept && "passo 38" in kept && "Página 39" in kept)
+        assertFalse("passo 20" in kept)
+    }
 }

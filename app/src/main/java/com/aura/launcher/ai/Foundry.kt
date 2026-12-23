@@ -46,9 +46,11 @@ class FoundryError(
     val status: Int = 0,
     /** The network, not the service: no signal, a dropped connection. */
     val offline: Boolean = false,
+    /** Nothing came for a whole minute. Asking again would wait, and pay, all over. */
+    val silent: Boolean = false,
 ) : Exception(message) {
     /** Likely gone in a second: worth asking again when nothing was said yet. */
-    val passing: Boolean get() = offline || status in PASSING
+    val passing: Boolean get() = (offline && !silent) || status in PASSING
 
     private companion object {
         val PASSING = setOf(408, 500, 502, 503, 504)
@@ -516,7 +518,7 @@ class FoundryClient(
                 }
             }
         } catch (e: IOException) {
-            throw FoundryError("Conexão caiu: ${e.message}", offline = true)
+            throw FoundryError("Conexão caiu: ${e.message}", offline = true, silent = e is java.net.SocketTimeoutException)
         }
         heard.toString()
     }
@@ -564,7 +566,7 @@ class FoundryClient(
                     }
                 }
             } catch (e: IOException) {
-                throw FoundryError("Conexão caiu: ${e.message}", offline = true)
+                throw FoundryError("Conexão caiu: ${e.message}", offline = true, silent = e is java.net.SocketTimeoutException)
             }
             val done = usage ?: Usage()
             onUsage(done)
@@ -604,6 +606,10 @@ class FoundryClient(
             // Between two streamed lines, not for the whole answer.
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            // From the Wi-Fi to the street the old connection dies without a word, and the next
+            // question waited a minute on it. While one is open it is felt for; idle ones are let go.
+            .pingInterval(12, TimeUnit.SECONDS)
+            .connectionPool(okhttp3.ConnectionPool(4, 60, TimeUnit.SECONDS))
             .build()
 
         fun errorText(body: String, code: Int): String {
@@ -626,7 +632,7 @@ internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont
     enqueue(object : Callback {
         override fun onResponse(call: Call, response: Response) = cont.resume(response)
         override fun onFailure(call: Call, e: IOException) {
-            if (!cont.isCancelled) cont.resumeWithException(FoundryError("Sem conexão: ${e.message}", offline = true))
+            if (!cont.isCancelled) cont.resumeWithException(FoundryError("Sem conexão: ${e.message}", offline = true, silent = e is java.net.SocketTimeoutException))
         }
     })
     cont.invokeOnCancellation { runCatching { cancel() } }
