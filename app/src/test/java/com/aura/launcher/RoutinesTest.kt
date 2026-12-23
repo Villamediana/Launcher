@@ -3,7 +3,9 @@ package com.aura.launcher
 import com.aura.launcher.routine.Opened
 import com.aura.launcher.routine.Routines
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -60,5 +62,12 @@ class RoutinesTest {
     @Test fun noClearWinnerNoSuggestion() {
         val events = weekdays.take(4).flatMap { listOf(open("a", it, "12:00", stop), open("b", it, "12:05", stop), open("c", it, "12:10", stop)) }
         assertNull(Routines.suggest(events, at(today, "12:00"), stop.first, stop.second, zone))
+    }
+
+    @Test fun noHabitAtThisHourMeansNoReasonToAskWhereThePhoneIs() {
+        val events = weekdays.take(4).map { open("bus", it, "07:40", stop) }
+        assertTrue(Routines.anyHabitAt(events, at(today, "07:35"), zone))
+        assertFalse(Routines.anyHabitAt(events, at(today, "15:00"), zone))
+        assertFalse(Routines.anyHabitAt(events.take(2), at(today, "07:35"), zone))
     }
 }

@@ -81,7 +81,7 @@ class Routines(private val context: Context, private val scope: CoroutineScope) 
         _suggestion.value = _suggestion.value?.takeUnless { it.packageName == packageName }
         scope.launch {
             // A place two hours old is home, not the bus stop: ask for a fresh one.
-            val here = Locator.currentOrLastKnown(context, FIX_FRESH_MS)?.takeIf { System.currentTimeMillis() - it.time < FIX_FRESH_MS }
+            val here = whereNow()
             val event = Opened(packageName, System.currentTimeMillis(), here?.latitude, here?.longitude)
             lock.withLock {
                 val list = load()
@@ -104,13 +104,28 @@ class Routines(private val context: Context, private val scope: CoroutineScope) 
             return
         }
         scope.launch {
-            val here = Locator.currentOrLastKnown(context, FIX_FRESH_MS)
-                ?.takeIf { System.currentTimeMillis() - it.time < FIX_FRESH_MS }
             val list = lock.withLock { load().toList() }
+            val now = System.currentTimeMillis()
+            // Coming home happens a hundred times a day. No habit at this hour,
+            // anywhere: there is no reason to ask where the phone is.
+            val here = if (anyHabitAt(list, now)) whereNow() else null
             _suggestion.value = here?.let { suggest(list, System.currentTimeMillis(), it.latitude, it.longitude) }
                 ?.takeUnless { isPutAside(it.packageName) }
         }
     }
+
+    /** The phone's position if it is recent enough to mean anything, asking for one now and then at most. */
+    private suspend fun whereNow(): Location? {
+        val now = System.currentTimeMillis()
+        val known = Locator.lastKnown(context)?.takeIf { now - it.time in 0 until FIX_FRESH_MS }
+        if (known != null || now - askedAt < ASK_EVERY_MS || savingPower()) return known
+        askedAt = now
+        return Locator.currentOrLastKnown(context, FIX_FRESH_MS)?.takeIf { System.currentTimeMillis() - it.time < FIX_FRESH_MS }
+    }
+
+    private var askedAt = 0L
+
+    private fun savingPower() = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
 
     /** Put aside: not offered again for a few hours. */
     fun dismiss() {
@@ -141,6 +156,8 @@ class Routines(private val context: Context, private val scope: CoroutineScope) 
         private const val MAX_EVENTS = 4000
         /** A position older than this may be somewhere else already. */
         private const val FIX_FRESH_MS = 5 * 60 * 1000L
+        /** And a new one is asked for no more often than this. */
+        private const val ASK_EVERY_MS = 3 * 60 * 1000L
         private const val KEY_ASIDE = "aside"
         private const val KEY_ASIDE_UNTIL = "aside_until"
         private const val ASIDE_MS = 4 * 60 * 60 * 1000L
@@ -149,6 +166,22 @@ class Routines(private val context: Context, private val scope: CoroutineScope) 
         const val NEAR_M = 250f
         /** Within this, "the same time of day". */
         const val WINDOW_MIN = 50
+
+        /** Whether some app was opened around this hour on enough days to be a habit, wherever it was. */
+        fun anyHabitAt(events: List<Opened>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+            val minuteNow = Instant.ofEpochMilli(now).atZone(zone).let { it.hour * 60 + it.minute }
+            val days = HashMap<String, HashSet<Long>>()
+            for (e in events) {
+                if (e.lat == null || e.lon == null) continue
+                val at = Instant.ofEpochMilli(e.t).atZone(zone)
+                val diff = abs(at.hour * 60 + at.minute - minuteNow)
+                if (min(diff, 1440 - diff) > WINDOW_MIN) continue
+                val seen = days.getOrPut(e.p) { HashSet() }
+                seen += at.toLocalDate().toEpochDay()
+                if (seen.size >= MIN_DAYS) return true
+            }
+            return false
+        }
 
         /**
          * The app most opened here, at this hour, on this kind of day — or
