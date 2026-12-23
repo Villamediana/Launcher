@@ -49,16 +49,6 @@ data class Route(
     val distanceText: String
         get() = if (distanceM < 950) "${distanceM.roundToLong()} m"
         else "%.1f km".format(Locale.US, distanceM / 1000)
-
-    val durationText: String
-        get() {
-            val minutes = (durationS / 60).roundToLong()
-            return when {
-                minutes < 1 -> "under a minute"
-                minutes < 60 -> "$minutes min"
-                else -> "${minutes / 60} h ${minutes % 60} min"
-            }
-        }
 }
 
 enum class TravelMode(val profile: String) {

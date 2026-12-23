@@ -37,10 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -71,7 +68,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aura.launcher.AuraApp
@@ -372,27 +368,6 @@ private fun SectionHeader(icon: ImageVector, title: String, subtitle: String) {
     }
 }
 
-private const val ADDING = "adding"
-
-/** The tap-target text used inside MCP cards. Compact and consistent. */
-@Composable
-private fun LinkAction(
-    text: String,
-    color: androidx.compose.ui.graphics.Color,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = if (enabled) color else Aura.colors.inkFaint,
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    )
-}
-
 /**
  * Apps kept out of the drawer, and the way back.
  *
@@ -579,21 +554,6 @@ internal fun SwipeAwayRow(
 
 // ------------------------------------------------------------- primitives --
 
-/**
- * The palette every switch in here uses.
- *
- * Extracted when the MCP rows needed it: a second hand-written copy of these five
- * colours is how one screen ends up with two kinds of switch on it.
- */
-@Composable
-private fun auraSwitchColors() = SwitchDefaults.colors(
-    checkedThumbColor = Aura.colors.surfaceRaised,
-    checkedTrackColor = Aura.colors.accent,
-    uncheckedThumbColor = Aura.colors.inkFaint,
-    uncheckedTrackColor = Aura.colors.surface,
-    uncheckedBorderColor = Aura.colors.hairline,
-)
-
 @Composable
 internal fun SettingsGroup(content: @Composable () -> Unit) {
     PaperCard(modifier = Modifier.fillMaxWidth(), corner = 20.dp) {
@@ -637,23 +597,6 @@ internal fun Hint(text: String) {
  * share one left edge. See [Hint].
  */
 private val HINT_INSET = 16.dp
-
-/**
- * A row that only states something. No switch, no chevron, nothing to press.
- *
- * For the places a setting's consequence needs saying in the same shape as the
- * settings around it — "this is the model that will listen, and here is why it
- * cannot yet" — rather than as a hint floating under the group.
- */
-@Composable
-private fun InfoRow(title: String, subtitle: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Box(Modifier.weight(1f)) { RowTitle(title, subtitle) }
-    }
-}
 
 @Composable
 internal fun RowTitle(title: String, subtitle: String?) {
@@ -751,42 +694,6 @@ internal fun <T> ChoiceRow(
 }
 
 @Composable
-private fun SliderRow(
-    title: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    display: String,
-    onChange: (Float) -> Unit,
-    subtitle: String? = null,
-) {
-    val colors = Aura.colors
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.ink, modifier = Modifier.weight(1f))
-            Text(display, style = MaterialTheme.typography.bodySmall, color = colors.inkFaint)
-        }
-        if (subtitle != null) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkFaint,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        Slider(
-            value = value.coerceIn(range),
-            onValueChange = onChange,
-            valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = colors.accent,
-                activeTrackColor = colors.accent,
-                inactiveTrackColor = colors.ink.copy(alpha = 0.10f),
-            ),
-        )
-    }
-}
-
-@Composable
 internal fun TextRow(
     title: String,
     value: String,
@@ -873,36 +780,6 @@ internal fun TextRow(
 }
 
 private const val TEXT_SAVE_DEBOUNCE_MS = 350L
-
-/**
- * An icon that is a button without a button's worth of space around it.
- *
- * [androidx.compose.material3.IconButton] reserves a 48dp touch target and
- * centres a small glyph in it, which is right for a toolbar and wrong for two
- * controls that belong together: it pushed the bin and the play apart until
- * they read as unrelated things near the same name.
- */
-@Composable
-private fun CompactIcon(
-    icon: ImageVector,
-    description: String,
-    tint: Color,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    size: Dp = 20.dp,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .clickable(enabled = enabled, onClick = onClick)
-            // Still comfortably past the smallest thing a thumb can hit; the
-            // saving is the empty space either side, not the target itself.
-            .padding(9.dp),
-    ) {
-        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(size))
-    }
-}
 
 /**
  * The one thing a section is *for*, as a button, at the top of it.

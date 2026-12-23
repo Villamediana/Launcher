@@ -1,10 +1,3 @@
-# MediaPipe GenAI reaches into these classes from JNI.
--keep class com.google.mediapipe.** { *; }
--keep class com.google.protobuf.** { *; }
--dontwarn com.google.mediapipe.**
--dontwarn javax.lang.model.**
--dontwarn com.google.auto.value.**
-
 # kotlinx.serialization
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**

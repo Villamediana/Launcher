@@ -33,14 +33,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -283,65 +280,6 @@ private fun HomeStep(isDefault: Boolean, onRequest: () -> Unit) {
                 text = stringResource(R.string.ob_home_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkFaint,
-            )
-        }
-    }
-}
-
-/** One numbered prerequisite, with its own state and its own shortcut. */
-@Composable
-private fun NumberedAction(
-    number: Int,
-    title: String,
-    done: Boolean,
-    actionLabel: String?,
-    onClick: () -> Unit = {},
-) {
-    val colors = Aura.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (done) colors.sage.copy(alpha = 0.08f) else colors.surface)
-            .border(
-                1.dp,
-                if (done) colors.sage.copy(alpha = 0.22f) else colors.hairline,
-                RoundedCornerShape(16.dp),
-            )
-            .then(if (actionLabel != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (done) colors.sage else colors.accent.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (done) {
-                Icon(Icons.Rounded.Check, null, tint = colors.surface, modifier = Modifier.size(14.dp))
-            } else {
-                Text(
-                    text = number.toString(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.accent,
-                )
-            }
-        }
-        Spacer(Modifier.width(13.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (done) colors.sage else colors.ink,
-            modifier = Modifier.weight(1f),
-        )
-        if (actionLabel != null) {
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = actionLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.accent,
             )
         }
     }

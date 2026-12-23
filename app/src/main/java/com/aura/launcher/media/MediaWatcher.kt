@@ -10,7 +10,6 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
 import androidx.core.graphics.scale
 import com.aura.launcher.notifications.AuraNotificationListener

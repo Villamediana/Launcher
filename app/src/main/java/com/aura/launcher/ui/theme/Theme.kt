@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
@@ -111,14 +110,6 @@ private val AuraTypography = Typography(
         letterSpacing = 1.4.sp,
     ),
 )
-
-/** Corner radii used across the app; kept in one place so surfaces agree. */
-object AuraShape {
-    val pill = 999.dp
-    val card = 24.dp
-    val chip = 14.dp
-    val sheet = 32.dp
-}
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable

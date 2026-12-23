@@ -289,26 +289,10 @@ class SettingsRepository(
     }
 
     /**
-     * The apps this person actually uses, most first.
-     *
-     * Ranked at read time so the order is right the moment it is looked at,
-     * without anything having to run in between.
-     */
-    val habits: Flow<List<String>> = store.data
-        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
-        .map { prefs ->
-            val now = System.currentTimeMillis()
-            Habit.parse(prefs[Keys.habits])
-                .sortedByDescending { it.scoreAt(now) }
-                .map { it.key }
-        }
-
-    /**
      * The apps this person reached for most recently, newest first.
      *
-     * Same table [habits] reads — every launch stamps [Habit.lastUsedAt] as a
-     * side effect of the ranking — so this costs no extra writes on the launch
-     * path and no extra storage. The strip that used to say "most used" reads
+     * Read from the [Habit] table — every launch stamps [Habit.lastUsedAt] — so
+     * this costs no extra writes on the launch path and no extra storage. The strip that used to say "most used" reads
      * this instead, because "what did I just open" answers what a home-screen
      * strip is actually being asked (bring the last app back) more directly
      * than "what have I opened most this week" does.

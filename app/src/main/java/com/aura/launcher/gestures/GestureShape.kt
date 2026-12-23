@@ -1,6 +1,5 @@
 package com.aura.launcher.gestures
 
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -329,15 +328,4 @@ object GestureShape {
      * confusable later — a gesture edited, or one drawn halfway between two.
      */
     const val DECISIVE_MARGIN = 0.02f
-
-    /** Whether two strokes are near-identical, used by the teaching flow. */
-    fun isSameShape(a: List<Dot>, b: List<Dot>): Boolean = similarity(a, b) >= MATCH
-
-    internal fun boundingSide(stroke: List<Dot>): Float {
-        if (stroke.isEmpty()) return 0f
-        return max(
-            abs(stroke.maxOf { it.x } - stroke.minOf { it.x }),
-            abs(stroke.maxOf { it.y } - stroke.minOf { it.y }),
-        )
-    }
 }

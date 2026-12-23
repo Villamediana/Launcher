@@ -77,8 +77,6 @@ import com.aura.launcher.ui.theme.Aura
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import com.aura.launcher.R
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * The list index each letter's section begins at.

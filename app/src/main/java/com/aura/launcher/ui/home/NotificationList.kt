@@ -56,13 +56,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aura.launcher.notifications.NotificationHub
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.Call
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Directions
-import androidx.compose.material.icons.rounded.Event
 import com.aura.launcher.notifications.NotificationItem
 import com.aura.launcher.ui.theme.Aura
 import kotlinx.coroutines.launch
