@@ -1,6 +1,7 @@
 package com.aura.launcher.assist
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -248,7 +249,10 @@ class AssistActivity : ComponentActivity(), AssistHost {
      * (the power key stays with the system). The few that pass the key on —
      * a headset button, a dedicated assistant key — get walkie-talkie: let
      * go, and what was said is sent.
+     *
+     * The framework's own method; androidx only restricts its override of it.
      */
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val assistKey = event.keyCode == android.view.KeyEvent.KEYCODE_ASSIST ||
             event.keyCode == android.view.KeyEvent.KEYCODE_VOICE_ASSIST ||

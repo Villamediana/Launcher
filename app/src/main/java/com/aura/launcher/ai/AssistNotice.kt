@@ -38,7 +38,7 @@ object AssistNotice {
                     .setContentTitle(c.getString(R.string.assist_done_title)).build(),
             )
             .build()
-        runCatching { NotificationManagerCompat.from(c).notify(ID, n) }
+        Reminders.post(c, ID, n)
     }
 
     fun clear(context: Context) = runCatching { NotificationManagerCompat.from(context).cancel(ID) }

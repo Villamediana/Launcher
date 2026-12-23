@@ -1,15 +1,19 @@
 package com.aura.launcher.ai
 
+import android.Manifest
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.aura.launcher.MainActivity
 import com.aura.launcher.R
 import kotlinx.serialization.Serializable
@@ -101,7 +105,13 @@ object Reminders {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(c).notify(REMINDER_BASE + id, n) }
+        post(c, REMINDER_BASE + id, n)
+    }
+
+    /** Shows it if the person lets this app notify; before Android 13 the check reads the app's switch in the settings. */
+    fun post(c: Context, id: Int, n: Notification) {
+        if (ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        runCatching { NotificationManagerCompat.from(c).notify(id, n) }
     }
 
     const val ACTION = "com.aura.launcher.REMINDER"
