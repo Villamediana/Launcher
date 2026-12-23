@@ -551,7 +551,7 @@ internal fun nextErrand(context: Context, from: Location, events: List<UpcomingE
         val metres = FloatArray(1).also {
             Location.distanceBetween(from.latitude, from.longitude, spot.latitude, spot.longitude, it)
         }[0]
-        return "${event.title} · ${distanceLabel(metres)} · ${event.whenLabel()}"
+        return "${event.title} · ${distanceLabel(metres)} · ${event.whenLabel(context.resources)}"
     }
     return null
 }

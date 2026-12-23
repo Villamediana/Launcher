@@ -16,6 +16,9 @@
     <string name="day_sheet_today">today</string>
     <string name="day_sheet_tomorrow">tomorrow</string>
     <string name="day_sheet_in_days">in %1$dd</string>
+    <string name="day_sheet_all_day">all day</string>
+    <string name="event_in_minutes">in %1$d min</string>
+    <string name="event_untitled">Busy</string>
     <string name="day_sheet_new_event">New event</string>
     <string name="day_sheet_no_events">Nothing in the calendar for the next few days.</string>
     <string name="day_sheet_no_weather">Weather needs the location permission, granted in Settings.</string>

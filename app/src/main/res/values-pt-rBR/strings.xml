@@ -15,6 +15,9 @@
     <string name="day_sheet_today">hoje</string>
     <string name="day_sheet_tomorrow">amanhã</string>
     <string name="day_sheet_in_days">em %1$dd</string>
+    <string name="day_sheet_all_day">dia todo</string>
+    <string name="event_in_minutes">em %1$d min</string>
+    <string name="event_untitled">Ocupado</string>
     <string name="day_sheet_new_event">Novo evento</string>
     <string name="day_sheet_no_events">Nada na agenda para os próximos dias.</string>
     <string name="day_sheet_no_weather">O clima precisa da permissão de localização, concedida em Configurações.</string>

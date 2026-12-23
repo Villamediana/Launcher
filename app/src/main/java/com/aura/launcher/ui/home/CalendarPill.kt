@@ -317,7 +317,7 @@ private fun SwipeAwayPill(
         )
         Spacer(Modifier.width(10.dp))
         Text(
-            text = event.whenLabel(now),
+            text = event.whenLabel(androidx.compose.ui.platform.LocalContext.current.resources, now),
             style = MaterialTheme.typography.bodySmall,
             color = colors.accent,
         )

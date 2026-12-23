@@ -4,8 +4,10 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
+import com.aura.launcher.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -24,21 +26,22 @@ data class UpcomingEvent(
     val location: String? = null,
 ) {
     /**
-     * "in 20 min", "14:30", "Tomorrow 09:00" — whichever is shortest while
+     * "in 20 min", "14:30", "tomorrow 09:00" — whichever is shortest while
      * still saying when. A date is only useful once "today" stops being
-     * obvious.
+     * obvious. In the language of [res], the one the launcher is set to.
      */
-    fun whenLabel(now: Long = System.currentTimeMillis(), locale: Locale = Locale.getDefault()): String {
-        val day = dayLabel(now, locale)
+    fun whenLabel(res: Resources, now: Long = System.currentTimeMillis()): String {
+        val locale = res.configuration.locales[0] ?: Locale.getDefault()
+        val day = dayLabel(res, now, locale)
 
         // An all-day event has no time to give, but it still has a day — and
         // "All day" on its own was the one label that never said when, which is
         // the only thing the line exists to answer.
-        if (allDay) return if (day == null) "All day" else "$day · all day"
+        if (allDay) return listOfNotNull(day, res.getString(R.string.day_sheet_all_day)).joinToString(" · ")
 
         val minutesAway = TimeUnit.MILLISECONDS.toMinutes(startMillis - now)
-        if (minutesAway in 0..59) return if (minutesAway <= 1) "now" else "in $minutesAway min"
-        if (startMillis <= now && endMillis > now) return "now"
+        if (minutesAway in 2..59) return res.getString(R.string.event_in_minutes, minutesAway.toInt())
+        if (minutesAway <= 1 && endMillis > now) return res.getString(R.string.day_sheet_now)
 
         val time = SimpleDateFormat("HH:mm", locale).format(Date(startMillis))
         // Today needs no date; anything else does, or "09:00" could be any
@@ -49,10 +52,10 @@ data class UpcomingEvent(
     /**
      * The day part of the label, or null when the event is today.
      *
-     * "Tomorrow" up to a day out, then the weekday and the date, because past
+     * "tomorrow" up to a day out, then the weekday and the date, because past
      * tomorrow a weekday alone starts being ambiguous in the other direction.
      */
-    private fun dayLabel(now: Long, locale: Locale): String? {
+    private fun dayLabel(res: Resources, now: Long, locale: Locale): String? {
         val start = Calendar.getInstance().apply { timeInMillis = startMillis }
         val reference = Calendar.getInstance().apply { timeInMillis = now }
 
@@ -62,7 +65,7 @@ data class UpcomingEvent(
         if (sameDay()) return null
 
         reference.add(Calendar.DAY_OF_YEAR, 1)
-        if (sameDay()) return "Tomorrow"
+        if (sameDay()) return res.getString(R.string.day_sheet_tomorrow)
 
         return SimpleDateFormat("EEE d MMM", locale).format(Date(startMillis))
     }
@@ -122,7 +125,7 @@ class CalendarRepository(private val context: Context) {
                             add(
                                 UpcomingEvent(
                                     id = cursor.getLong(0),
-                                    title = title.ifBlank { "Busy" },
+                                    title = title.ifBlank { context.getString(R.string.event_untitled) },
                                     startMillis = begin,
                                     endMillis = end,
                                     allDay = cursor.getInt(4) == 1,
