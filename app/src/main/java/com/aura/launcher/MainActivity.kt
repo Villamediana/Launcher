@@ -60,7 +60,6 @@ class MainActivity : ComponentActivity() {
         // Every launch from the launcher opens out of the point touched.
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
             com.aura.launcher.ui.LaunchReveal.recordDown(window.decorView, ev.rawX, ev.rawY)
-            com.aura.launcher.ui.theme.Ambient.touched()
         }
         return super.dispatchTouchEvent(ev)
     }
@@ -70,7 +69,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         paintWallpaperBehindEverything()
-
 
         app.permissionRequester = requestPermission
 
@@ -210,11 +208,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.aura.launcher.notifications.HomeOnScreen.shown()
+    }
+
+    override fun onStop() {
+        com.aura.launcher.notifications.HomeOnScreen.hidden()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         // Back on the home screen: the place and the hour may call for an app.
         app.routines.refresh()
-        com.aura.launcher.ui.theme.Ambient.touched()
         applySystemBars()
     }
 

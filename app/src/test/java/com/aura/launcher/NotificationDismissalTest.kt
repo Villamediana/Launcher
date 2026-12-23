@@ -60,4 +60,17 @@ class NotificationDismissalTest {
 
         assertEquals(listOf(later), NotificationHub.items.value)
     }
+
+    @Test
+    fun `only notifications on the list, or just swiped off it, are worth another read`() {
+        val card = item()
+        NotificationHub.publish(listOf(card))
+        assertEquals(true, NotificationHub.holds(card.key))
+        assertEquals(false, NotificationHub.holds("a download"))
+
+        NotificationHub.dismiss(card)
+        assertEquals(true, NotificationHub.holds(card.key)) // its removal still has to be acknowledged
+        NotificationHub.publish(emptyList())
+        assertEquals(false, NotificationHub.holds(card.key))
+    }
 }

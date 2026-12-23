@@ -2,6 +2,8 @@ package com.aura.launcher.notifications
 
 import android.app.Notification
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -31,6 +33,8 @@ class AuraNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         instance = null
+        main.removeCallbacks(read)
+        queued = false
         NotificationHub.clearAll()
         // The media grant goes with it: keeping a card on screen that can no
         // longer be driven leaves dead buttons on the home screen.
@@ -38,9 +42,41 @@ class AuraNotificationListener : NotificationListenerService() {
         super.onListenerDisconnected()
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        // A download's progress, a player's transport, a navigation banner:
+        // nothing the home screen draws, and by far the most frequent.
+        if (sbn != null && !sbn.isUsefulToShow() && !NotificationHub.holds(sbn.key)) return
+        changed()
+    }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn != null && !NotificationHub.holds(sbn.key)) return
+        changed()
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var queued = false
+    /** Something changed while the home screen was away. */
+    private var missed = false
+    private val read = Runnable {
+        queued = false
+        refresh()
+    }
+
+    /** Reads the shade soon: once for a burst, and not at all while nobody can see it. */
+    private fun changed() {
+        if (!HomeOnScreen.visible) { missed = true; return }
+        if (queued) return
+        queued = true
+        main.postDelayed(read, BURST_MS)
+    }
+
+    /** The home screen is back: what it missed is read before a finger gets to it. */
+    internal fun catchUp() {
+        if (!missed || queued) return
+        queued = true
+        main.post(read)
+    }
 
     /**
      * Rebuilds the whole list rather than patching it.
@@ -50,6 +86,7 @@ class AuraNotificationListener : NotificationListenerService() {
      * changes is where notification lists go wrong.
      */
     private fun refresh() {
+        missed = false
         val active = runCatching { activeNotifications }.getOrNull() ?: return
 
         val items = active
@@ -78,6 +115,9 @@ class AuraNotificationListener : NotificationListenerService() {
         return title.isNotBlank() || text.isNotBlank()
     }
 
+    /** App names already looked up; each one is a call to the package manager. */
+    private val labels = HashMap<String, String>()
+
     private fun StatusBarNotification.toItem(): NotificationItem {
         val extras = notification.extras
         val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
@@ -85,10 +125,12 @@ class AuraNotificationListener : NotificationListenerService() {
             ?: extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
             ?: ""
 
-        val label = runCatching {
-            val pm = applicationContext.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
-        }.getOrDefault(packageName)
+        val label = labels.getOrPut(packageName) {
+            runCatching {
+                val pm = applicationContext.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+            }.getOrDefault(packageName)
+        }
 
         return NotificationItem(
             key = key,
@@ -215,6 +257,9 @@ class AuraNotificationListener : NotificationListenerService() {
         internal var instance: AuraNotificationListener? = null
             private set
 
+        /** Several notifications arriving together are read together. */
+        private const val BURST_MS = 150L
+
         /** A home screen is not a shade; past a handful this stops helping. */
         private const val MAX_SHOWN = 8
 
@@ -254,11 +299,6 @@ class AuraNotificationListener : NotificationListenerService() {
  * EXTRA_TEMPLATE names the style for anything built through the platform
  * builder; CATEGORY_TRANSPORT catches players that hand-roll their layout.
  *
- * Filtered here rather than downstream on purpose. This runs before
- * anything is published, so a media notification never reaches the
- * classifier — there is nothing for the model to decide about a card the
- * launcher was never going to show, and running it would spend a wake lock
- * and a second of inference to reach that conclusion.
  */
 internal fun Notification.isMedia(): Boolean {
     if (category == Notification.CATEGORY_TRANSPORT) return true

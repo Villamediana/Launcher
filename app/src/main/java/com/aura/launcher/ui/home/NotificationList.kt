@@ -359,42 +359,21 @@ private fun NotificationCard(item: NotificationItem) {
                 maxLines = 1,
             )
             Spacer(Modifier.height(2.dp))
-            // When the on-device model has rewritten the notification, the
-            // rewrite already carries every useful signal — title and body
-            // folded into one line — so a separate title above it would
-            // just repeat what is below. When post-processing is off (or
-            // the model came back with nothing), fall back to the classic
-            // title-then-body layout.
-            val processed = item.processedText?.takeIf { it.isNotBlank() }
-            if (processed != null) {
+            Text(
+                text = item.title.ifBlank { item.text },
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.title.isNotBlank() && item.text.isNotBlank()) {
                 Text(
-                    text = processed,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.ink,
-                    // The model already distilled this to a short summary.
-                    // Do not cut that summary a second time: narrow screens
-                    // and the reply action can turn its 90 characters into
-                    // three lines. The enclosing shade has its own capped,
-                    // scrollable height, so showing every line cannot push the
-                    // rest of the home screen away.
-                )
-            } else {
-                Text(
-                    text = item.title.ifBlank { item.text },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.ink,
-                    maxLines = 1,
+                    text = item.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkMuted,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (item.title.isNotBlank() && item.text.isNotBlank()) {
-                    Text(
-                        text = item.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkMuted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
 

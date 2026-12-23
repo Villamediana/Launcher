@@ -3,7 +3,6 @@ package com.aura.launcher
 import com.aura.launcher.notifications.NotificationHub
 import com.aura.launcher.notifications.NotificationItem
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -117,33 +116,10 @@ class NotificationFoldingTest {
         assertTrue(!folded.first().clearable)
     }
 
-    // ------------------------------------------------------------ signature --
-
-    @Test
-    fun `a thread that grows is a different thing to summarise`() {
-        // The whole reason the caches moved off the notification key: a
-        // messaging app keeps one key while the content changes completely, so
-        // the summary written for the first message stayed on screen for the
-        // third.
-        val one = message("Joyce", "você vem?", key = "same")
-        val two = message("Joyce", "começa às sete", key = "same", history = listOf("você vem?"))
-        assertNotEquals(one.signature, two.signature)
-    }
-
-    @Test
-    fun `the same thread read twice is the same thing`() {
-        val a = message("Joyce", "começa às sete", key = "x", history = listOf("você vem?"))
-        val b = message("Joyce", "começa às sete", key = "y", history = listOf("você vem?"))
-        // Different notification keys, same conversation and same words: the
-        // model must not be asked again.
-        assertEquals(a.signature, b.signature)
-    }
-
     @Test
     fun `the text is never repeated in the thread`() {
         // MessagingStyle carries the newest message in both the array and
-        // EXTRA_TEXT, so without dedup the model sees it twice and weighs it
-        // twice.
+        // EXTRA_TEXT, so without dedup the count on the card is one too many.
         val card = message("Joyce", "começa às sete", history = listOf("você vem?", "começa às sete"))
         assertEquals(listOf("você vem?", "começa às sete"), card.thread)
     }

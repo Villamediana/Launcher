@@ -63,11 +63,6 @@ fun StatusStrip(
 ) {
     val colors = Aura.colors
 
-    val battery by produceState<BatteryState?>(null, showBattery) {
-        if (!showBattery) return@produceState
-        batteryFlow(app).collect { value = it }
-    }
-
     // Refreshed only while the strip is in front of somebody. Left ungated it
     // woke up every five minutes for the rest of the day — and every fourth one
     // outlived the repository's cache and went to the network for a temperature
@@ -86,6 +81,15 @@ fun StatusStrip(
                 // result retries sooner so a first location fix can arrive.
                 delay(if (value == null) WEATHER_RETRY_MS else WEATHER_REFRESH_MS)
             }
+        }
+    }
+
+    // The battery too: its broadcast comes several times a minute, and each
+    // one woke the launcher behind whatever app was open.
+    val battery by produceState<BatteryState?>(null, showBattery, lifecycleOwner) {
+        if (!showBattery) return@produceState
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            batteryFlow(app).collect { value = it }
         }
     }
 

@@ -136,17 +136,6 @@ fun AuraRoot(
                 return@Box
             }
 
-            // Under a fully open drawer or settings the home screen is not
-            // seen (alpha 0), but its orb, sky and wallpaper went on asking for
-            // 24 frames a second the whole time: covered, they wait.
-            val homeCovered by androidx.compose.runtime.remember {
-                androidx.compose.runtime.derivedStateOf { drawer.progress >= 0.99f || settingsPanel.progress >= 0.99f }
-            }
-            androidx.compose.runtime.DisposableEffect(homeCovered) {
-                val uncover = if (homeCovered) com.aura.launcher.ui.theme.Ambient.cover() else null
-                onDispose { uncover?.invoke() }
-            }
-
             // Home stays composed underneath. Swapping whole screens meant
             // rebuilding the drawer's list — hundreds of rows and their icons —
             // during the transition, which is what made opening it stutter.

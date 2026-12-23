@@ -31,12 +31,6 @@ data class NotificationItem(
     val clearable: Boolean,
     val contentIntent: PendingIntent?,
     /**
-     * The on-device model's rewrite of [text], when post-processing is on
-     * and the notification survived the "is this relevant" filter. UI reads
-     * [displayText] which falls back to [text] whenever this is null.
-     */
-    val processedText: String? = null,
-    /**
      * The app's own "reply" action, when it published one.
      *
      * A messaging app attaches a `RemoteInput` to the notification so the
@@ -58,8 +52,7 @@ data class NotificationItem(
      *
      * A messaging app that says "Joyce: 3 new messages" attaches all three
      * under MessagingStyle. Reading only `text` gave the newest one, which on
-     * a message that continues the last one reads as a non sequitur — and gave
-     * the model no way to write a line that says what is actually going on.
+     * a message that continues the last one reads as a non sequitur.
      */
     val history: List<String> = emptyList(),
     /**
@@ -70,39 +63,15 @@ data class NotificationItem(
      */
     val mergedKeys: List<String> = emptyList(),
 ) {
-    /** What the launcher actually shows — the rewrite if it landed, else raw. */
-    val displayText: String get() = processedText ?: text
-
     /** True when this notification can be answered in place. */
     val canReply: Boolean get() = reply != null
 
-    /**
-     * Everything this card stands for, oldest first, deduplicated.
-     *
-     * What the model is given, and the thing the cache is keyed on: a new
-     * message in a thread changes this, which is exactly when the summary
-     * should be written again.
-     */
+    /** Everything this card stands for, oldest first, deduplicated. */
     val thread: List<String>
         get() = (history + text).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
     /** How many notifications this one card is standing for. */
     val foldedCount: Int get() = mergedKeys.size + 1
-
-    /**
-     * What this card *says*, as an identity.
-     *
-     * Everything downstream — the classifier's verdict, the cached rewrite,
-     * whether this has been queued before — hangs off this rather than off the
-     * notification key, and the difference is the whole point of the change. A
-     * messaging app that grows a thread inside one notification keeps the same
-     * key while the content changes completely; keying the cache on the key
-     * meant the summary written for the first message was still on screen
-     * three messages later. The thread changed, so the signature changes, so it
-     * is written again.
-     */
-    val signature: String
-        get() = "$conversationKey#${thread.joinToString(" ").hashCode()}"
 }
 
 /**
@@ -157,70 +126,8 @@ object NotificationHub {
     private val _items = MutableStateFlow<List<NotificationItem>>(emptyList())
     val items: StateFlow<List<NotificationItem>> = _items.asStateFlow()
 
-    /** True while the listener is bound; false means the grant is missing. */
-    val isConnected: Boolean get() = AuraNotificationListener.instance != null
-
-    /**
-     * The last thing the listener published, keyed by notification key. Kept
-     * so the pipeline callbacks can decide the visible list from a single
-     * source of truth: when a rewrite lands or a classifier says "no", the
-     * list is rebuilt from this table plus the caches.
-     */
+    /** What the listener published last, by notification key. */
     private val raw = java.util.concurrent.ConcurrentHashMap<String, NotificationItem>()
-
-    /**
-     * Rewrites cached per key so the model does not run on every refresh —
-     * a group thread that posts every minute would keep hitting the model
-     * for lines it has already seen.
-     */
-    private val rewrites = java.util.concurrent.ConcurrentHashMap<String, String>()
-
-    /**
-     * Keys the classifier has marked as low signal. These never appear on
-     * the launcher's shade — the whole reason for the on-device pass is
-     * that promotional noise should be edited out before the user sees it.
-     * The set is process-lifetime; a new session gets a clean judgement.
-     */
-    private val hidden = java.util.Collections.newSetFromMap(
-        java.util.concurrent.ConcurrentHashMap<String, Boolean>()
-    )
-
-    /**
-     * Notifications whose classification has not landed yet. Held out of
-     * the visible list until the model has ruled — appearing raw and then
-     * disappearing seconds later would be the exact "somem sozinhas" bug
-     * the shade was accused of. If nothing is going to happen to a card,
-     * it does not appear; when the classifier says YES (or when the
-     * pipeline can't decide and gives up), it enters the list already
-     * decided.
-     */
-    private val pending = java.util.concurrent.ConcurrentHashMap<String, NotificationItem>()
-
-    /**
-     * Every key we have already handed to the pipeline this session,
-     * whatever the outcome was. Without this, a notification the
-     * classifier timed out on kept getting re-enqueued on every
-     * window-state event — the listener refresh runs on far more triggers
-     * than "a new notification arrived", and each pass was rediscovering
-     * the same items and pushing them into the model again. Now a key is
-     * enqueued at most once per process life: if it timed out or was
-     * skipped, that is the answer for the session.
-     */
-    private val settled = java.util.Collections.newSetFromMap(
-        java.util.concurrent.ConcurrentHashMap<String, Boolean>()
-    )
-
-    /**
-     * Conversations that have already had a card on screen.
-     *
-     * The hold-until-classified rule is for notifications nobody has seen yet.
-     * Applying it to a thread that is already on the home screen would make the
-     * card disappear every time another message arrived, which is the opposite
-     * of what a card for a live conversation should do.
-     */
-    private val shown = java.util.Collections.newSetFromMap(
-        java.util.concurrent.ConcurrentHashMap<String, Boolean>()
-    )
 
     /**
      * Keys the user has just dismissed but Android may still report active for
@@ -246,41 +153,16 @@ object NotificationHub {
         }
         val accepted = items.filter { it.key !in dismissed }
 
-        // Remember the raw shape of everything currently on the shade, so
-        // when a classifier verdict arrives later the visible list can be
-        // rebuilt from this table + the caches without a fresh binder call.
         raw.clear()
         for (item in accepted) raw[item.key] = item
-        // Everything that came in, for the "while you were away" summary —
-        // kept even after the shade is cleared.
-        runCatching { NotificationLog.record(accepted) }
-
         rebuild()
     }
 
-    /**
-     * Rebuild the visible list from [raw] + the caches.
-     *
-     * - Items still pending do not appear.
-     * - Items the classifier marked as low signal do not appear.
-     * - Everything else appears, with the rewrite applied when the model
-     *   produced one.
-     */
+    /** On the list, or just swiped off it: a change to this one matters here. */
+    internal fun holds(key: String): Boolean = raw.containsKey(key) || key in dismissed
+
     private fun rebuild() {
-        val visible = fold(raw.values.toList())
-            .asSequence()
-            .filter { !pending.containsKey(it.key) }
-            .filter { it.signature !in hidden }
-            .map { item ->
-                val rewrite = rewrites[item.signature]
-                item.copy(processedText = rewrite ?: item.processedText)
-            }
-            .sortedByDescending { it.postedAt }
-            .toList()
-        // A conversation that has reached the screen never goes back to being
-        // held out of it. See [publish].
-        for (item in visible) shown += item.conversationKey
-        _items.value = visible
+        _items.value = fold(raw.values.toList()).sortedByDescending { it.postedAt }
     }
 
     /**
@@ -289,7 +171,7 @@ object NotificationHub {
      * Some apps update a single notification as a thread grows; others post a
      * fresh one per message. On the second kind the home screen filled up with
      * "Joyce: are you coming", "Joyce: because we start at seven" — two cards,
-     * two summaries, and the second one only making sense after the first.
+     * the second one only making sense after the first.
      *
      * The newest notification carries the group, because it owns the reply
      * action and the tap target that are still current. The older ones
@@ -318,67 +200,9 @@ object NotificationHub {
                 )
             }
 
-    /**
-     * Called by the pipeline when a rewrite lands. The item enters the
-     * visible list at this moment — not before — so a new notification
-     * never appears raw and then flips to the rewritten version.
-     */
-    internal fun applyRewrite(signature: String, key: String, text: String) {
-        rewrites[signature] = text
-        pending.remove(key)
-        trimCaches()
-        rebuild()
-    }
-
-    /**
-     * Called by the pipeline when the classifier marks an item as low
-     * signal. Never entered the visible list to begin with; this only
-     * commits the decision so the next refresh does not resurrect it.
-     */
-    internal fun hide(signature: String, key: String) {
-        raw[key]?.let { runCatching { NotificationLog.markHidden(it) } }
-        hidden += signature
-        pending.remove(key)
-        rewrites.remove(signature)
-        rebuild()
-    }
-
-    /**
-     * Keeps the signature-keyed caches from growing without end.
-     *
-     * Keying on content rather than on the notification key bought a correct
-     * answer and an unbounded map: every message in a long thread leaves its
-     * own entry behind, where the old scheme reused one. A busy day of group
-     * chats is thousands of short strings — not much, and not nothing, and
-     * this process outlives every one of those conversations.
-     */
-    private fun trimCaches() {
-        if (rewrites.size > CACHE_MAX) {
-            val keep = _items.value.map { it.signature }.toSet()
-            rewrites.keys.retainAll { it in keep }
-        }
-        if (settled.size > SETTLED_MAX) settled.clear()
-        if (hidden.size > CACHE_MAX) hidden.clear()
-    }
-
-    /**
-     * Called by the pipeline when the model was unavailable or timed out.
-     * The notification is released from pending and appears raw — the
-     * honest fallback when we could not enrich it.
-     */
-    internal fun skipped(key: String) {
-        pending.remove(key)
-        rebuild()
-    }
-
     internal fun clearAll() {
         _items.value = emptyList()
         raw.clear()
-        rewrites.clear()
-        hidden.clear()
-        pending.clear()
-        settled.clear()
-        shown.clear()
     }
 
     /** Dismisses one notification, for both the shade and this list. */
@@ -420,7 +244,6 @@ object NotificationHub {
         val action = item.reply
         val message = text.trim()
         if (action == null || message.isEmpty()) {
-            NotificationDiagnostics.log("reply", "Nothing to send to ${item.packageName}")
             return false
         }
 
@@ -449,17 +272,11 @@ object NotificationHub {
         // nothing anywhere saying whether Aura had even tried.
         val outcome = runCatching { action.intent.send(context, 0, filled) }
         if (outcome.isFailure) {
-            val why = outcome.exceptionOrNull()?.message ?: "the app withdrew it"
             Log.w(TAG, "Reply to ${item.packageName} refused", outcome.exceptionOrNull())
-            NotificationDiagnostics.log("reply", "${item.packageName} refused the reply: $why")
             return false
         }
 
-        NotificationDiagnostics.log(
-            "reply",
-            "Sent ${message.length} chars to ${item.packageName} " +
-                "(key=${action.resultKey}, ${action.inputs.size} input(s))",
-        )
+        Log.d(TAG, "Replied to ${item.packageName} (key=${action.resultKey}, ${action.inputs.size} input(s))")
         for (k in item.mergedKeys + item.key) raw.remove(k)
         rebuild()
         return true
@@ -524,15 +341,6 @@ object NotificationHub {
     }.getOrDefault(false)
 
     private const val TAG = "NotificationHub"
-
-    /**
-     * How many conversation signatures the caches hold before being pruned.
-     *
-     * Generous: each entry is a short string, and the cost of pruning too
-     * eagerly is re-running the model on something it has already judged.
-     */
-    private const val CACHE_MAX = 400
-    private const val SETTLED_MAX = 2_000
 
     /** Whether the user has granted notification access to Aura. */
     fun hasAccess(context: Context): Boolean {

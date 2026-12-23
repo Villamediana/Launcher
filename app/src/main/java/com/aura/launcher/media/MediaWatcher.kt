@@ -12,7 +12,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.graphics.scale
 import com.aura.launcher.notifications.AuraNotificationListener
+import com.aura.launcher.notifications.HomeOnScreen
 
 /**
  * Watches Android's media sessions so the home screen can show what is playing.
@@ -102,9 +104,11 @@ object MediaWatcher {
     fun start(context: Context) {
         appContext = context.applicationContext
         if (manager != null) {
-            // Already running; just re-read in case sessions changed while the
-            // listener was rebinding.
-            refresh()
+            // Already running; re-read what changed while nobody was looking.
+            // A player closed in the meantime takes its card with it at once:
+            // the wait in [clearSoon] is for a gap seen happening.
+            metadata = controller?.let { runCatching { it.metadata }.getOrNull() }
+            if (!refresh()) clearNow()
             return
         }
 
@@ -139,11 +143,15 @@ object MediaWatcher {
         clearNow()
     }
 
-    /** Re-reads the session list without re-registering anything. */
-    fun refresh() {
-        val svc = manager ?: return
-        val component = listenerComponent ?: return
-        runCatching { attachTo(pickBest(svc.getActiveSessions(component))) }
+    /** Re-reads the session list without re-registering anything. False when no session is worth a card. */
+    fun refresh(): Boolean {
+        val svc = manager ?: return false
+        val component = listenerComponent ?: return false
+        return runCatching {
+            val best = pickBest(svc.getActiveSessions(component))
+            attachTo(best)
+            best != null
+        }.getOrDefault(false)
     }
 
     // ------------------------------------------------------------- commands --
@@ -308,7 +316,10 @@ object MediaWatcher {
         }
         val cb = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) = republish()
-            override fun onMetadataChanged(metadata: MediaMetadata?) = republish()
+            override fun onMetadataChanged(metadata: MediaMetadata?) {
+                this@MediaWatcher.metadata = metadata
+                republish()
+            }
             override fun onSessionDestroyed() {
                 // The player closed — or it is a video app building the session
                 // for the next item, which looks identical from here. Look for a
@@ -327,6 +338,7 @@ object MediaWatcher {
             .onFailure { Log.w(TAG, "Could not watch the session", it); return }
         controller = next
         callback = cb
+        metadata = runCatching { next.metadata }.getOrNull()
         republish()
     }
 
@@ -336,9 +348,21 @@ object MediaWatcher {
         if (c != null && cb != null) runCatching { c.unregisterCallback(cb) }
         controller = null
         callback = null
+        metadata = null
     }
 
+    /**
+     * What the player last said about the track.
+     *
+     * Kept, because asking the controller is a call into the player's process
+     * that brings the cover back with it, and a state change (a seek, a
+     * buffer, a position report) does not change the track.
+     */
+    private var metadata: MediaMetadata? = null
+
     private fun republish() {
+        // Nobody is looking: [start] reads it all once on the way back.
+        if (!HomeOnScreen.visible) return
         val c = controller ?: return clearSoon()
         val context = appContext ?: return
         val state = c.playbackState
@@ -379,7 +403,7 @@ object MediaWatcher {
      * reaches the UI still points into the player's process.
      */
     private fun snapshot(c: MediaController, context: Context): NowPlaying {
-        val meta = c.metadata
+        val meta = metadata
         val state = c.playbackState
         val actions = state?.actions ?: 0L
 
@@ -402,10 +426,12 @@ object MediaWatcher {
             ).firstNotNullOfOrNull { key -> meta?.getBitmap(key) },
         )
 
-        val label = runCatching {
-            val pm = context.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString()
-        }.getOrDefault(c.packageName)
+        val label = labels.getOrPut(c.packageName) {
+            runCatching {
+                val pm = context.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString()
+            }.getOrDefault(c.packageName)
+        }
 
         return NowPlaying(
             packageName = c.packageName,
@@ -417,7 +443,7 @@ object MediaWatcher {
             // flips the pause glyph to play and back again while the next track
             // loads, which reads as the track having been stopped by the press.
             isPlaying = playingThrough(state?.state, c.packageName),
-            artwork = artwork?.let { safeCopy(it) },
+            artwork = artwork,
             // Nothing here consults the player's action mask. It is published
             // inconsistently — some leave it empty and queue fine, some list
             // only what is possible *this instant* so previous vanishes on the
@@ -427,6 +453,8 @@ object MediaWatcher {
             isVideo = looksLikeVideo(artwork),
         )
     }
+
+    private val labels = HashMap<String, String>()
 
     /** The picture the card is already drawing, and the track it belongs to. */
     private var artTrack: String? = null
@@ -492,12 +520,17 @@ object MediaWatcher {
 
     /**
      * Hardware bitmaps cannot be read by Compose's software drawing on every
-     * path, and the player may recycle the one it handed over. A copy is a few
-     * hundred kilobytes and removes both problems.
+     * path, and the player may recycle the one it handed over. A copy removes
+     * both problems — at the size the card draws, since players hand over
+     * covers of a thousand pixels a side.
      */
     private fun safeCopy(source: Bitmap): Bitmap? = runCatching {
         if (source.isRecycled) return null
-        source.copy(Bitmap.Config.ARGB_8888, false) ?: source
+        val copy = source.copy(Bitmap.Config.ARGB_8888, false) ?: return source
+        val side = maxOf(copy.width, copy.height)
+        if (side <= ART_MAX_PX) return copy
+        val ratio = ART_MAX_PX.toFloat() / side
+        copy.scale((copy.width * ratio).toInt().coerceAtLeast(1), (copy.height * ratio).toInt().coerceAtLeast(1))
     }.getOrNull()
 
     private const val TAG = "MediaWatcher"
@@ -518,4 +551,7 @@ object MediaWatcher {
     private const val STALE_GRACE_MS = 1_200L
 
     private const val WIDE_ASPECT = 1.45f
+
+    /** The card draws the cover at 104dp; this is that on the sharpest screens. */
+    private const val ART_MAX_PX = 480
 }

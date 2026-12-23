@@ -154,11 +154,13 @@ private fun Player(now: NowPlaying) {
     var tint by remember { mutableStateOf<Color?>(null) }
     LaunchedEffect(now.artwork) {
         tint = now.artwork?.let { art ->
-            runCatching {
-                val palette = Palette.from(art).clearFilters().maximumColorCount(16).generate()
-                (palette.lightVibrantSwatch ?: palette.vibrantSwatch ?: palette.mutedSwatch)
-                    ?.let { Color(it.rgb) }
-            }.getOrNull()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching {
+                    val palette = Palette.from(art).clearFilters().maximumColorCount(16).generate()
+                    (palette.lightVibrantSwatch ?: palette.vibrantSwatch ?: palette.mutedSwatch)
+                        ?.let { Color(it.rgb) }
+                }.getOrNull()
+            }
         }
     }
     val targetAccent = tint?.let { lerp(colors.accent, it, 0.35f) } ?: colors.accent
@@ -233,9 +235,10 @@ private fun Player(now: NowPlaying) {
                     fontWeight = FontWeight.Medium,
                     color = colors.ink,
                     maxLines = 1,
-                    // Scrolls only when it overflows; a title that fits sits
-                    // perfectly still.
-                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                    // Scrolls only when it overflows, and a couple of times
+                    // rather than for ever: a home screen left on the table
+                    // was being redrawn at full rate for a title already read.
+                    modifier = Modifier.basicMarquee(iterations = 3),
                 )
             }
             if (now.subtitle.isNotBlank()) {
