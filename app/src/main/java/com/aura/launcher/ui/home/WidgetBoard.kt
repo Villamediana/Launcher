@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -94,7 +95,14 @@ fun WidgetBoard(
     val gapPx = with(density) { SLOT_GAP.toPx() }
     val settlePx = with(density) { SETTLE_SLOP.toPx() }
 
-    fun heightOf(index: Int): Int = order.getOrNull(index)?.let { heights[it] } ?: 0
+    // The gestures below outlive the order they were started with: a widget that
+    // kept its place keeps its gesture, and dragged after another one had been
+    // moved it put the old order back. They read what is true now.
+    val orderNow by rememberUpdatedState(order)
+    val moveNow by rememberUpdatedState(onMove)
+    val editNow by rememberUpdatedState(onEditingChange)
+
+    fun heightOf(index: Int): Int = orderNow.getOrNull(index)?.let { heights[it] } ?: 0
 
     fun topOf(index: Int): Float {
         var top = 0f
@@ -111,7 +119,7 @@ fun WidgetBoard(
             moveTarget = -1
             return
         }
-        val size = order.size
+        val size = orderNow.size
         val centre = topOf(from) + heightOf(from) / 2f + dragOffset.floatValue
         var index = 0
         for (j in 0 until size) {
@@ -173,7 +181,7 @@ fun WidgetBoard(
                                 // is still the button's until the finger goes
                                 // somewhere.
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onEditingChange(true)
+                                editNow(true)
                             },
                             onStart = {
                                 dragging = index
@@ -187,7 +195,7 @@ fun WidgetBoard(
                                 val from = dragging
                                 val to = moveTarget
                                 val travelled = abs(dragOffset.floatValue)
-                                val carried = order.getOrNull(from)
+                                val carried = orderNow.getOrNull(from)
                                 dragging = -1
                                 dragOffset.floatValue = 0f
                                 moveTarget = -1
@@ -196,7 +204,7 @@ fun WidgetBoard(
                                 if (travelled < settlePx) return@holdThenDrag
                                 if (to >= 0 && to != from) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onMove(carried, to)
+                                    moveNow(carried, to)
                                 }
                             },
                             onCancel = {

@@ -100,6 +100,7 @@ fun MapCard(app: AuraApp) {
     var here by remember { mutableStateOf<Location?>(null) }
     var place by remember { mutableStateOf<String?>(null) }
     var errand by remember { mutableStateOf<String?>(null) }
+    var toldAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     // Bumped every time the home screen comes back, which is what replays the
     // camera's turn.
     var arrivals by remember { mutableIntStateOf(0) }
@@ -120,7 +121,13 @@ fun MapCard(app: AuraApp) {
     LaunchedEffect(arrivals, precise) {
         if (!precise) return@LaunchedEffect
         val location = Locator.currentOrLastKnown(context) ?: return@LaunchedEffect
+        // Still in the same place, a moment later: the street has not changed its
+        // name, and asking what it is called goes out to the network each time.
+        val now = System.currentTimeMillis()
+        val same = here?.let { it.distanceTo(location) < SAME_PLACE_M } == true && place != null && now - toldAt < TOLD_FOR_MS
         here = location
+        if (same) return@LaunchedEffect
+        toldAt = now
         place = withContext(Dispatchers.IO) { describe(context, location) }
         errand = withContext(Dispatchers.IO) {
             nextErrand(context, location, runCatching { app.calendar.upcoming(limit = 3, withinDays = 1) }.getOrDefault(emptyList()))
@@ -488,6 +495,10 @@ internal class Compass(context: Context, private val onHeading: (Float?) -> Unit
 
     override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
 }
+
+/** Closer than this is the same corner. */
+private const val SAME_PLACE_M = 60f
+private const val TOLD_FOR_MS = 5 * 60 * 1000L
 
 @Composable
 private fun AskForLocation(onAsk: () -> Unit) {

@@ -85,7 +85,8 @@ fun AppActionsSheet(
      */
     val scope = app.scope
 
-    val favorites by app.settingsRepository.favorites.collectAsState(initial = emptyList())
+    // Already read, never "none yet": pinned in that instant, an app would have replaced all the others.
+    val favorites by app.favoriteKeys.collectAsState()
     val hidden by app.settingsRepository.hidden.collectAsState(initial = emptySet())
 
     val isFavorite = entry.key in favorites
