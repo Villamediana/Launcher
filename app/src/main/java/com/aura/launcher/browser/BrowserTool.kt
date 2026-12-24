@@ -26,8 +26,11 @@ import kotlinx.serialization.json.put
  *
  * One instance per question: it remembers what the model was last shown, and
  * tells only what changed.
+ *
+ * [alone]: nobody asked just now; it works in pages of its own, out of the
+ * person's tabs.
  */
-class BrowserTool(private val browser: () -> BrowserHub) : AssistTool {
+class BrowserTool(private val alone: Boolean = false, private val browser: () -> BrowserHub) : AssistTool {
 
     /** Made only when it is really used: most questions never open a browser. */
     private val hub by lazy { browser() }
@@ -56,7 +59,7 @@ class BrowserTool(private val browser: () -> BrowserHub) : AssistTool {
     override suspend fun run(args: JsonObject, host: AssistHost): String = withContext(Dispatchers.Main) {
         val url = args.s("url")
         val tab = tabFor(args.s("tab"), url) ?: return@withContext "error: there is no such tab. ${tabsLine()}"
-        if (hub.current !== tab) hub.select(tab)
+        if (!alone && hub.current !== tab) hub.select(tab)
         // The page may have been put to rest, or have crashed, since the last step.
         if (tab.view == null && url == null) tab.trouble = null
         tab.news.clear()
@@ -93,7 +96,7 @@ class BrowserTool(private val browser: () -> BrowserHub) : AssistTool {
             out.append(tell(now, shown?.takeIf { it.first == front.id }?.second))
             shown = front.id to now
         }
-        if (hub.tabs.size > 1) out.append("\n").append(tabsLine())
+        if (tabs.size > 1) out.append("\n").append(tabsLine())
         if (args.b("look")) front.view?.let { hub.driver.picture(it, now?.zoom ?: 1.0) }?.let { shot ->
             host.see(listOf(withContext(Dispatchers.Default) { Attachments.fromBitmap("browser", shot, MAX_PICTURE) }))
             out.append("\nPicture attached below, ${shot.width}x${shot.height}: its points are the ones tap(x, y) and drag take")
@@ -104,13 +107,16 @@ class BrowserTool(private val browser: () -> BrowserHub) : AssistTool {
     }
 
     private fun tabFor(which: String?, url: String?): Tab? = when {
-        which == "new" -> hub.lend()
-        which != null -> which.filter { it.isDigit() }.toIntOrNull()?.let { hub.tabs.getOrNull(it - 1) }
-        url != null -> hub.tabFor(Address.of(url))
+        which == "new" -> if (alone) hub.errand() else hub.lend()
+        which != null -> which.filter { it.isDigit() }.toIntOrNull()?.let { tabs.getOrNull(it - 1) }
+        url != null -> hub.tabFor(Address.of(url), tabs)
+        alone -> hub.driven?.takeIf { it in tabs } ?: hub.errand()
         else -> hub.driven ?: hub.current ?: hub.lend()
     }
 
-    private fun tabsLine() = "Tabs: " + hub.tabs.mapIndexed { i, t ->
+    private val tabs: List<Tab> get() = if (alone) hub.errands else hub.tabs
+
+    private fun tabsLine() = "Tabs: " + tabs.mapIndexed { i, t ->
         "${i + 1}${if (t === (hub.driven ?: hub.current)) "*" else ""} ${cut(t.name.ifBlank { "(empty)" }, 40)}"
     }.joinToString(" · ")
 

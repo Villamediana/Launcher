@@ -156,6 +156,7 @@ internal fun AiSettings(app: AuraApp) {
     }
 
     Spacer(Modifier.height(10.dp))
+    FollowSettings(app)
     McpSettings(app)
     Spacer(Modifier.height(10.dp))
     MemorySettings(app)

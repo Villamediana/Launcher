@@ -150,6 +150,37 @@ class ScreenShots {
         com.aura.launcher.assist.Ear(),
     )
     @Test fun assist_answer() = assist("33_assistente_resposta", answered, com.aura.launcher.assist.Ear())
+    private fun sampleFollows() {
+        val now = System.currentTimeMillis()
+        fun add(title: String, task: String, every: Int, seen: String, inHours: Int, change: (com.aura.launcher.ai.follow.Follow) -> com.aura.launcher.ai.follow.Follow = { it }) =
+            app.follows.add { change(com.aura.launcher.ai.follow.Follow(it, title, task, every, next = now + inHours * 3_600_000L, seen = seen, seenAt = now)) }
+        add("Pedido da Amazon", "Abrir amazon.com.br › Seus pedidos e ver o pedido do carregador. Avisar quando sair para entrega, atrasar ou chegar. Acaba quando for entregue.", 360, "a caminho", 4)
+        add("Proventos no Investidor10", "Ver proventos novos da carteira.", 0, "nada novo", 26) { it.copy(times = listOf("08:00"), days = listOf(1, 3, 5)) }
+        add("Passagem para Recife", "Ver o preço.", 1440, "R$ 812", 3) { it.copy(paused = true) }
+    }
+
+    @Test fun assist_follows() {
+        sampleFollows()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.fillMaxSize()) {
+                AuraTheme(mode = ThemeMode.PAPER) {
+                    com.aura.launcher.assist.AssistScreen(
+                        answered, com.aura.launcher.assist.Ear(), false, {}, {}, {}, {}, {}, {},
+                        followed = 3, follows = { com.aura.launcher.ui.settings.FollowList(app.follows) },
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        save("40_acompanhamentos_atalho")
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("Acompanhamentos · 3").performClick()
+        save("41_acompanhamentos_lista")
+        rule.onNodeWithText("Pedido da Amazon", useUnmergedTree = true).performClick()
+        save("42_acompanhamentos_aberto")
+    }
+
     @Test fun assist_setup() = assist("34_assistente_sem_chave", com.aura.launcher.ai.AssistState(), com.aura.launcher.assist.Ear(), notReady = true)
     @Test fun paper_ai() = page(ThemeMode.PAPER, "18_papel_assistente", "Assistente")
 

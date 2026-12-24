@@ -410,4 +410,27 @@
     <string name="browser_no_app">No app for this link</string>
     <string name="browser_downloaded">Saved to Downloads: %1$s</string>
     <string name="browser_download_failed">Could not download the file</string>
+    <string name="work_title">Working</string>
+    <string name="work_channel">Working in the background</string>
+    <string name="follow_title">Following</string>
+    <string name="follow_daily">once a day</string>
+    <string name="follow_every_days">every %1$d days</string>
+    <string name="follow_every_hours">every %1$d h</string>
+    <string name="follow_every_minutes">every %1$d min</string>
+    <string name="follow_next">next %1$s</string>
+    <string name="follow_once">once</string>
+    <string name="follow_over">finished</string>
+    <string name="follow_paused">paused</string>
+    <string name="follow_too_long">It took too long.</string>
+    <string name="follow_failing">I could not look: %1$s</string>
+    <string name="follow_step_start">Following: %1$s</string>
+    <string name="follow_step_change">Changing: %1$s</string>
+    <string name="follow_step_stop">No longer following: %1$s</string>
+    <string name="follow_now">Look now</string>
+    <string name="follow_pause">Pause</string>
+    <string name="follow_resume">Resume</string>
+    <string name="follow_drop">Remove</string>
+    <string name="follow_looking">looking now…</string>
+    <string name="follow_what">What to look for</string>
+    <string name="follow_when">How often</string>
 </resources>

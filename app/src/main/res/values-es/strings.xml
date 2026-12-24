@@ -386,4 +386,27 @@
     <string name="browser_no_app">Ninguna app para este enlace</string>
     <string name="browser_downloaded">Guardado en Descargas: %1$s</string>
     <string name="browser_download_failed">No se pudo descargar el archivo</string>
+    <string name="work_title">Trabajando</string>
+    <string name="work_channel">Trabajo en segundo plano</string>
+    <string name="follow_title">Seguimientos</string>
+    <string name="follow_daily">1 vez al día</string>
+    <string name="follow_every_days">cada %1$d días</string>
+    <string name="follow_every_hours">cada %1$d h</string>
+    <string name="follow_every_minutes">cada %1$d min</string>
+    <string name="follow_next">próxima %1$s</string>
+    <string name="follow_once">una vez</string>
+    <string name="follow_over">terminado</string>
+    <string name="follow_paused">en pausa</string>
+    <string name="follow_too_long">Tardó demasiado.</string>
+    <string name="follow_failing">No pude mirar: %1$s</string>
+    <string name="follow_step_start">Siguiendo: %1$s</string>
+    <string name="follow_step_change">Cambiando: %1$s</string>
+    <string name="follow_step_stop">Ya no sigo: %1$s</string>
+    <string name="follow_now">Mirar ahora</string>
+    <string name="follow_pause">Pausar</string>
+    <string name="follow_resume">Reanudar</string>
+    <string name="follow_drop">Quitar</string>
+    <string name="follow_looking">mirando ahora…</string>
+    <string name="follow_what">Qué mirar</string>
+    <string name="follow_when">Cada cuánto</string>
 </resources>

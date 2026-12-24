@@ -127,7 +127,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 Reminders.fired(context, id)
             }
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
-            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" -> Reminders.rescheduleAll(context)
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" -> {
+                Reminders.rescheduleAll(context)
+                (context.applicationContext as com.aura.launcher.AuraApp).follows.arm()
+            }
         }
     }
 }

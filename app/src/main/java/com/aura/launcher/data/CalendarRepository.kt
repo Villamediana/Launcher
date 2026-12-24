@@ -35,7 +35,8 @@ data class UpcomingEvent(
      */
     fun whenLabel(res: Resources, now: Long = System.currentTimeMillis()): String {
         val locale = res.configuration.locales[0] ?: Locale.getDefault()
-        val day = dayLabel(res, now, locale)
+        // Several days long and in the middle of them: it is on today, whenever it began.
+        val day = if (allDay && startMillis <= now && endMillis > now) null else dayLabel(res, startMillis, now, locale)
 
         // An all-day event has no time to give, but it still has a day — and
         // "All day" on its own was the one label that never said when, which is
@@ -51,29 +52,33 @@ data class UpcomingEvent(
         // morning this fortnight.
         return if (day == null) time else "$day $time"
     }
+}
 
-    /**
-     * The day part of the label, or null when the event is today.
-     *
-     * "tomorrow" up to a day out, then the weekday and the date, because past
-     * tomorrow a weekday alone starts being ambiguous in the other direction.
-     */
-    private fun dayLabel(res: Resources, now: Long, locale: Locale): String? {
-        // Several days long and in the middle of them: it is on today, whenever it began.
-        if (allDay && startMillis <= now && endMillis > now) return null
-        val start = Calendar.getInstance().apply { timeInMillis = startMillis }
-        val reference = Calendar.getInstance().apply { timeInMillis = now }
+/**
+ * The day part of a time, or null when it is today.
+ *
+ * "tomorrow" up to a day out, then the weekday and the date, because past
+ * tomorrow a weekday alone starts being ambiguous in the other direction.
+ */
+private fun dayLabel(res: Resources, at: Long, now: Long, locale: Locale): String? {
+    val start = Calendar.getInstance().apply { timeInMillis = at }
+    val reference = Calendar.getInstance().apply { timeInMillis = now }
 
-        fun sameDay() = start.get(Calendar.YEAR) == reference.get(Calendar.YEAR) &&
-            start.get(Calendar.DAY_OF_YEAR) == reference.get(Calendar.DAY_OF_YEAR)
+    fun sameDay() = start.get(Calendar.YEAR) == reference.get(Calendar.YEAR) &&
+        start.get(Calendar.DAY_OF_YEAR) == reference.get(Calendar.DAY_OF_YEAR)
 
-        if (sameDay()) return null
+    if (sameDay()) return null
 
-        reference.add(Calendar.DAY_OF_YEAR, 1)
-        if (sameDay()) return res.getString(R.string.day_sheet_tomorrow)
+    reference.add(Calendar.DAY_OF_YEAR, 1)
+    if (sameDay()) return res.getString(R.string.day_sheet_tomorrow)
 
-        return SimpleDateFormat("EEE d MMM", locale).format(Date(startMillis))
-    }
+    return SimpleDateFormat("EEE d MMM", locale).format(Date(at))
+}
+
+/** "18:00", "tomorrow 08:00", "Mon 28 Dec 08:00". */
+fun whenIs(res: Resources, at: Long, now: Long = System.currentTimeMillis()): String {
+    val locale = res.configuration.locales[0] ?: Locale.getDefault()
+    return listOfNotNull(dayLabel(res, at, now, locale), SimpleDateFormat("HH:mm", locale).format(Date(at))).joinToString(" ")
 }
 
 /**

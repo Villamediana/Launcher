@@ -69,6 +69,13 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     var current by mutableStateOf<Tab?>(null)
         private set
 
+    /**
+     * Pages open for something the assistant looks at by itself, with nobody
+     * asking. They are not tabs: the person never finds one in the way, and
+     * nothing of them is left when the look is over. The logins are the same.
+     */
+    internal val errands = ArrayList<Tab>()
+
     /** The tab the assistant worked in last. */
     val worked: Tab? get() = driven ?: lastDriven?.takeIf { it in tabs }
     private var lastDriven: Tab? = null
@@ -93,6 +100,7 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
 
     /** Opens [url] ("" is the start page) in a new tab, next to the one it came from. */
     fun open(url: String = "", opener: Tab? = null, show: Boolean = true): Tab {
+        if (opener != null && opener in errands) return Tab(++lastId, url, opener = opener.id).also { errands += it }
         // One empty tab is enough.
         if (url.isEmpty() && opener == null) tabs.firstOrNull { it.blank }?.let { if (show) select(it); return it }
         val tab = Tab(++lastId, url, opener = opener?.id)
@@ -109,7 +117,23 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
         saveSoon()
     }
 
+    /** A page for an errand: see [errands]. */
+    fun errand(): Tab = Tab(++lastId, "").also { it.lent = true; errands += it }
+
+    /** The look is over: its pages go, and only they. */
+    fun endErrands() {
+        if (driven in errands) release()
+        errands.toList().forEach(::close)
+    }
+
     fun close(tab: Tab) {
+        if (errands.remove(tab)) {
+            val atWork = driven === tab
+            if (atWork) driven = null
+            drop(tab)
+            if (atWork) errands.firstOrNull { it.id == tab.opener }?.let(::drive)
+            return
+        }
         val i = tabs.indexOf(tab)
         if (i < 0) return
         tabs.remove(tab)
@@ -298,7 +322,7 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
 
     /** Pages run only while somebody uses them: the person looking, or the assistant working. */
     private fun breathe() {
-        tabs.firstNotNullOfOrNull { it.view }?.resumeTimers()
+        (tabs + errands).firstNotNullOfOrNull { it.view }?.resumeTimers()
         paused = false
     }
 
@@ -319,7 +343,8 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
      * already open, the person's included. Another site never takes a tab of
      * theirs away: it goes in one of the assistant's own, new if there is none.
      */
-    fun tabFor(url: String): Tab {
+    fun tabFor(url: String, among: List<Tab> = tabs): Tab {
+        if (among === errands) return driven?.takeIf { it in errands } ?: errand()
         val site = Address.site(url)
         val there = tabs.filter { Address.isWeb(it.url) && Address.site(it.url) == site }
         return driven?.takeIf { it in there }
@@ -335,7 +360,7 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     fun drive(tab: Tab): WebView {
         val view = wake(tab)
         driven = tab
-        lastDriven = tab
+        if (tab !in errands) lastDriven = tab
         breathe()
         view.onResume()
         // Pop-ups are how many systems open their next screen; the finger here is the assistant's.

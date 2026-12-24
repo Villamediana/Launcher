@@ -63,7 +63,8 @@ internal class TabClient(private val hub: BrowserHub, private val tab: Tab) : We
         if (url == "about:blank") return
         tab.canGoBack = view.canGoBack()
         tab.canGoForward = view.canGoForward()
-        if (!isReload) hub.store.visited(url, tab.title.takeIf { Address.host(tab.url) == Address.host(url) }.orEmpty())
+        // What the assistant looks at by itself, day after day, is not where the person has been.
+        if (!isReload && tab !in hub.errands) hub.store.visited(url, tab.title.takeIf { Address.host(tab.url) == Address.host(url) }.orEmpty())
         tab.url = url
     }
 

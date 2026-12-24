@@ -150,6 +150,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
         assistant.opened(keep = intent.getBooleanExtra(EXTRA_SHOW, false))
         assistant.screen = this
         AssistNotice.clear(this)
+        showFound(intent)
         // Opening starts on the voice pill; the half-written text waits behind the pencil.
         if (savedInstanceState == null) AssistDraft.typing.value = false
         val language = app.currentSettings.value.language ?: defaultLanguageFor(this)
@@ -167,6 +168,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
             val settings by app.currentSettings.collectAsState()
             val state by assistant.state.collectAsState()
             val config by app.ai.config.collectAsState()
+            val followed by app.follows.list.collectAsState()
             val listening by voice.listening.collectAsState()
             val level by voice.level.collectAsState()
             val partial by voice.partial.collectAsState()
@@ -193,6 +195,8 @@ class AssistActivity : ComponentActivity(), AssistHost {
                         onRemoveAttachment = { i -> if (i in pending.indices) pending.removeAt(i) },
                         onUndoMemory = assistant::undoMemory,
                         onOpenFile = ::openFile,
+                        followed = followed.count { !it.over },
+                        follows = { com.aura.launcher.ui.settings.FollowList(app.follows) },
                         browser = {
                             com.aura.launcher.browser.BrowserPeek(app.browser) {
                                 com.aura.launcher.browser.BrowserActivity.open(this@AssistActivity)
@@ -226,9 +230,16 @@ class AssistActivity : ComponentActivity(), AssistHost {
         super.onNewIntent(intent)
         if (!intent.getBooleanExtra(EXTRA_VIA_SESSION, false) && !intent.getBooleanExtra(EXTRA_SHOW, false)) ScreenGrab.clear()
         if (askWritten()) return
+        showFound(intent)
         // The button pressed again while open: listen again.
         if (!intent.getBooleanExtra(EXTRA_SHOW, false)) AssistDraft.typing.value = false
         if (app.ai.config.value.ready && !intent.getBooleanExtra(EXTRA_SHOW, false)) listen()
+    }
+
+    /** Opened from what it found while following something: that is what the card shows. */
+    private fun showFound(intent: Intent) {
+        val f = intent.getIntExtra(EXTRA_FOLLOW, 0).takeIf { it != 0 }?.let(app.follows::get) ?: return
+        assistant.found(f.title, f.told.ifBlank { f.trouble })
     }
 
     /** Opened with the question already written (from the app search): it goes straight away. */
@@ -306,6 +317,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
         // Gone from the screen: nothing keeps listening. A question that is
         // still going goes on without the card and ends in a notification.
         permitted?.complete(false)
+        if (assistant.working && !isChangingConfigurations) com.aura.launcher.ai.WorkService.start(this)
         if (assistant.screen === this) {
             assistant.screen = null
             // A yes/no nobody can answer now is a no.
@@ -326,6 +338,8 @@ class AssistActivity : ComponentActivity(), AssistHost {
     companion object {
         /** Open to show what is there (the "done" notification), without listening. */
         const val EXTRA_SHOW = "show"
+        /** The number of the followed thing the notification was about. */
+        const val EXTRA_FOLLOW = "follow"
         /** Opened by the digital-assistant session (the screen behind may have been shared). */
         const val EXTRA_VIA_SESSION = "via_session"
         /**

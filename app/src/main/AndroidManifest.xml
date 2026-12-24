@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Held only while the assistant works in the browser with the screen off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The assistant finishing a task, or looking at something it follows, with the app out of sight. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- The picture chosen for the home screen also becomes the lock screen's. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- The assistant listens only while its pill is open. -->
@@ -213,6 +216,17 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- What the assistant follows: the alarm, and the service that keeps its work going out of sight. -->
+        <receiver android:name=".ai.follow.FollowReceiver" android:exported="false" />
+        <service
+            android:name=".ai.WorkService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Finishes a task the person gave the assistant, or checks something they asked it to follow" />
+        </service>
 
         <!-- The MCP login comes back here (RFC 8252: the app's own scheme). -->
         <activity

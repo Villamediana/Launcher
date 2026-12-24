@@ -4,6 +4,8 @@
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="ai.xml" />
         <exclude domain="sharedpref" path="mcp.xml" />
+        <!-- What the assistant follows, with its notes from the person's accounts. -->
+        <exclude domain="sharedpref" path="follows.xml" />
         <include domain="file" path="gestures.json" />
         <include domain="file" path="wallpaper" />
         <!-- The DataStore and mcp_servers.json contain credentials and are not

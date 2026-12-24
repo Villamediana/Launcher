@@ -34,7 +34,7 @@ internal class TabChrome(private val hub: BrowserHub, private val tab: Tab) : We
         val next = hub.open(opener = tab)
         (result.obj as WebView.WebViewTransport).webView = hub.wake(next)
         result.sendToTarget()
-        if (hub.driven === tab) { tab.tell("the page opened a new tab, ${hub.tabs.indexOf(next) + 1}, now in front"); hub.drive(next) }
+        if (hub.driven === tab) { tab.tell("the page opened a new tab, ${(if (next in hub.errands) hub.errands else hub.tabs).indexOf(next) + 1}, now in front"); hub.drive(next) }
         return true
     }
 

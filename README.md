@@ -31,6 +31,7 @@ Cada gesto abre um app, o que você escolher.
 - 📖 **Tema Papel** — o launcher inteiro como papel de verdade: creme, grão, tinta marrom e letra de livro.
 - 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda e lembra das últimas 3 conversas (com o que fez, as fotos e as fontes) por meia hora. Segure a pílula para falar e solte para mandar, como um walkie-talkie. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular), com dois modelos: um que pensa e um que ouve (gpt-4o-mini-transcribe, ou o reconhecimento do próprio celular).
 - 🌐 **Navegador** — um navegador de verdade dentro do launcher, com abas, sites fixados e downloads. Você entra uma vez nos seus sistemas e o login fica. O assistente usa o mesmo navegador: lê a página, escreve o que precisa e mexe em qualquer tela sozinho, mesmo com tudo fechado; quem quiser ver toca em "Mostrar".
+- 👁️ **Acompanhamentos** — peça para acompanhar um pedido, um preço, uma página: o assistente volta a olhar sozinho nos horários que fizerem sentido, com o app fechado, e só avisa quando há novidade. Muda, pausa e apaga por conversa ou na lista, no cartão do assistente e nos Ajustes.
 - 🔌 **MCP** — conecte qualquer servidor MCP (Streamable HTTP) nos Ajustes do assistente: login padrão (OAuth, abre no navegador e volta sozinho) ou token fixo. As ferramentas do servidor viram funções do assistente, cada uma com seu botão liga/desliga (agrupadas, tudo recolhido). Ele encadeia tarefas sozinho, sem pedir aprovação — busca, lê, envia — e só pergunta quando falta algo ou um segredo salvo vai sair do celular.
 - 🧠 **Memória** — o assistente monta um grafo do que aprende (você, pessoas, lugares, contas, preferências e as ligações entre eles), só no celular. A cada pergunta só entra o que tem a ver com ela. Senhas ficam lacradas no keystore do Android.
 - 📍 **Rotinas** — o app do ônibus no ponto, o da catraca no trabalho: o launcher aprende no próprio celular e oferece com um toque.
@@ -81,6 +82,7 @@ app/src/main/java/com/aura/launcher/
   ui/theme     temas e papel de parede
   ai/          Foundry, assistente e funções do celular
   ai/mcp/      cliente MCP (Streamable HTTP), login OAuth, ferramentas
+  ai/follow/   acompanhamentos: o que olhar de novo, quando, e o aviso
   ai/memory/   grafo de memória do assistente
   assist/      a pílula e o cartão de resposta
   routine/     rotinas por lugar e hora

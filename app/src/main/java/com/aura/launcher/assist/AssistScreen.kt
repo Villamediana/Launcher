@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -139,7 +140,13 @@ fun AssistScreen(
     onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
     /** The page the assistant is working on, for the question that took it there. */
     browser: @Composable () -> Unit = {},
+    /** How many things the assistant follows by itself, and the list of them. */
+    followed: Int = 0,
+    follows: @Composable () -> Unit = {},
 ) {
+    var following by remember { mutableStateOf(false) }
+    // A new question takes the place of the list; with nothing left in it there is no list.
+    LaunchedEffect(state.turns.lastOrNull()?.id, followed == 0) { following = false }
     // Pictures opened big, over everything.
     var viewer by remember { mutableStateOf<Pair<List<Viewable>, Int>?>(null) }
     val onView: (List<Viewable>, Int) -> Unit = { items, i -> if (items.isNotEmpty()) viewer = items to i }
@@ -148,7 +155,7 @@ fun AssistScreen(
     // voice and back brings back the box where the person was writing, text and all.
     var typing by AssistDraft.typing
     var draft by AssistDraft.text
-    val hasCard = state.turns.isNotEmpty() || notReady
+    val hasCard = state.turns.isNotEmpty() || notReady || following
     val scrim by animateFloatAsState(if (hasCard) 0.32f else 0.12f, tween(260), label = "scrim")
 
     Box(Modifier.fillMaxSize()) {
@@ -176,7 +183,17 @@ fun AssistScreen(
                 enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) { it / 3 },
                 exit = fadeOut(tween(150)) + slideOutVertically { it / 4 },
             ) {
-                AnswerCard(
+                if (following) Box(
+                    Modifier
+                        .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(colors.surface)
+                        .border(1.dp, colors.hairline, RoundedCornerShape(28.dp)),
+                ) {
+                    Box(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(vertical = 6.dp)) { follows() }
+                    Box(Modifier.matchParentSize()) { PaperTexture() }
+                } else AnswerCard(
                     state = state,
                     notReady = notReady,
                     onOpen = onOpen,
@@ -203,6 +220,10 @@ fun AssistScreen(
                         .background(colors.surfaceRaised)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
+            }
+            if (followed > 0 && state.working == null && !ear.listening && !ear.transcribing && !typing) {
+                FollowChip(followed, open = following) { following = !following }
+                Spacer(Modifier.height(10.dp))
             }
             AnimatedVisibility(
                 visible = pending.isNotEmpty(),
@@ -355,6 +376,25 @@ private fun Pill(
                 if (onAttach != null) AttachButton(paper.copy(alpha = 0.7f), onAttach) else Spacer(Modifier.width(6.dp))
             }
         }
+    }
+}
+
+/** What it is following, a tap away. */
+@Composable
+private fun FollowChip(count: Int, open: Boolean, onClick: () -> Unit) {
+    val colors = Aura.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (open) colors.paperDeep else colors.surfaceRaised)
+            .border(1.dp, colors.hairline, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Icon(Icons.Rounded.Visibility, null, tint = colors.inkMuted, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.follow_title) + " · " + count, style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
     }
 }
 

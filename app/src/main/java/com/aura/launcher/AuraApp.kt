@@ -60,7 +60,17 @@ class AuraApp : Application() {
     }
 
     /** One assistant for the whole app: a question keeps going when its card closes. */
-    val assistant: com.aura.launcher.ai.Assistant by lazy { com.aura.launcher.ai.Assistant(this, scope) }
+    val assistant: com.aura.launcher.ai.Assistant by lazy {
+        com.aura.launcher.ai.Assistant(this, scope).also { a ->
+            // The person comes first: what it was looking at by itself waits.
+            scope.launch { a.state.map { it.working != null }.distinctUntilChanged().collect { if (it && followsMade.isInitialized()) follows.giveWay() } }
+        }
+    }
+
+    private val followsMade = lazy { com.aura.launcher.ai.follow.Follows(this, scope) }
+
+    /** What the assistant looks at again by itself, and when. */
+    val follows: com.aura.launcher.ai.follow.Follows by followsMade
 
     /** What the assistant remembers between conversations (on the phone only). */
     val memory: com.aura.launcher.ai.memory.MemoryGraph by lazy {
@@ -76,6 +86,9 @@ class AuraApp : Application() {
 
     /** The browser inside the launcher: its tabs and logins, for the person and the assistant alike. Costs nothing until opened. */
     val browser: com.aura.launcher.browser.BrowserHub by browserMade
+
+    /** Closes what the assistant had open while it looked at something by itself. */
+    fun endErrands() { if (browserMade.isInitialized()) browser.endErrands() }
 
     /** The page in the browser, if the browser is on the screen. */
     suspend fun browserPage(): String? {
@@ -171,6 +184,8 @@ class AuraApp : Application() {
 
         appRepository.onLaunched = { routines.noteOpened(it.packageName) }
         appRepository.start()
+        // An app that was force-stopped lost its alarms; they are back as soon as it is opened.
+        scope.launch { follows.arm() }
 
         // Alias changes drive an app-list reload — the sort key and the
         // display strings both depend on the alias map.
