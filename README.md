@@ -9,7 +9,7 @@ Sem feed, sem barulho — só a sua tela inicial, do jeito que você desenhar. E
 ![Android](https://img.shields.io/badge/Android-8.0+-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
-![Versão](https://img.shields.io/badge/vers%C3%A3o-1.7.1-222)
+![Versão](https://img.shields.io/github/v/release/Villamediana/Launcher?label=vers%C3%A3o&color=222)
 
 </div>
 
@@ -30,12 +30,13 @@ Cada gesto abre um app, o que você escolher.
 - 🌄 **Papel de parede** — papel ou uma foto sua, tema claro e escuro.
 - 📖 **Tema Papel** — o launcher inteiro como papel de verdade: creme, grão, tinta marrom e letra de livro.
 - 🎙️ **Assistente** — o botão de assistente do celular abre uma pílula por cima de qualquer app: você fala, ele busca na web (com fotos e fontes), abre apps, liga a lanterna, põe timer, lê sua agenda e lembra das últimas 3 conversas (com o que fez, as fotos e as fontes) por meia hora. Segure a pílula para falar e solte para mandar, como um walkie-talkie. Usa o **seu** Azure AI Foundry (endpoint + chave nos Ajustes, a chave fica cifrada no celular), com dois modelos: um que pensa e um que ouve (gpt-4o-mini-transcribe, ou o reconhecimento do próprio celular).
-- 🌐 **Navegador** — um navegador de verdade dentro do launcher, com abas, sites fixados e downloads. Você entra uma vez nos seus sistemas e o login fica. O assistente usa o mesmo navegador: lê a página, escreve o que precisa e mexe em qualquer tela sozinho, mesmo com tudo fechado; quem quiser ver toca em "Mostrar".
+- 📝 **Notas e listas** — peça "anota isso" ou "monta um checklist pra praia" e fica salvo; depois é só perguntar o que você anotou ou mandar riscar e acrescentar. A lista aparece no cartão já pronta para marcar, e em Ajustes › Apps você escreve, marca e apaga à mão.
+- 🌐 **Navegador** — um navegador de verdade dentro do launcher (em Ajustes › Apps), com abas, sites fixados e downloads. Você entra uma vez nos seus sistemas e o login fica. O assistente usa o mesmo navegador: lê a página, escreve o que precisa e mexe em qualquer tela sozinho, mesmo com tudo fechado; quem quiser ver toca em "Mostrar".
 - 👁️ **Acompanhamentos** — peça para acompanhar um pedido, um preço, uma página: o assistente volta a olhar sozinho nos horários que fizerem sentido, com o app fechado, e só avisa quando há novidade. Muda, pausa e apaga por conversa ou na lista, no cartão do assistente e nos Ajustes.
 - 🔌 **MCP** — conecte qualquer servidor MCP (Streamable HTTP) nos Ajustes do assistente: login padrão (OAuth, abre no navegador e volta sozinho) ou token fixo. As ferramentas do servidor viram funções do assistente, cada uma com seu botão liga/desliga (agrupadas, tudo recolhido). Ele encadeia tarefas sozinho, sem pedir aprovação — busca, lê, envia — e só pergunta quando falta algo ou um segredo salvo vai sair do celular.
 - 🧠 **Memória** — o assistente monta um grafo do que aprende (você, pessoas, lugares, contas, preferências e as ligações entre eles), só no celular. A cada pergunta só entra o que tem a ver com ela. Senhas ficam lacradas no keystore do Android.
 - 📍 **Rotinas** — o app do ônibus no ponto, o da catraca no trabalho: o launcher aprende no próprio celular e oferece com um toque.
-- 💾 **Backup** — gestos, papel de parede, preferências e listas num arquivo só.
+- 💾 **Backup do Android** — gestos, papel de parede, notas e listas voltam quando você troca de celular.
 - 🌍 **Português, español, English.**
 
 ## Compilar
@@ -84,6 +85,7 @@ app/src/main/java/com/aura/launcher/
   ai/mcp/      cliente MCP (Streamable HTTP), login OAuth, ferramentas
   ai/follow/   acompanhamentos: o que olhar de novo, quando, e o aviso
   ai/memory/   grafo de memória do assistente
+  notes/       notas e listas: as telas, o arquivo e a função do assistente
   assist/      a pílula e o cartão de resposta
   routine/     rotinas por lugar e hora
 ```

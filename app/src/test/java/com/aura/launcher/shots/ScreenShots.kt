@@ -343,6 +343,31 @@ class ScreenShots {
         save(name)
     }
 
+    private fun assistNotes(name: String, mode: ThemeMode, question: String, answer: String, step: String, make: () -> Int) {
+        val id = make()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            AuraTheme(mode = mode) {
+                Box(Modifier.fillMaxSize().paperBackground(Aura.colors)) {
+                    com.aura.launcher.assist.AssistScreen(
+                        com.aura.launcher.ai.AssistState(turns = listOf(com.aura.launcher.ai.Turn(question, answer, steps = listOf(step), notes = listOf(id), done = true))),
+                        com.aura.launcher.assist.Ear(), false, {}, {}, {}, {}, {}, {},
+                        note = { com.aura.launcher.notes.NoteCard(app.notes, it) {} },
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        save(name)
+    }
+
+    @Test fun assistMakesAList() = assistNotes("56_assistente_lista", ThemeMode.PAPER, "Monta um checklist pra praia amanhã", "", "Salvando: Praia") {
+        app.notes.add("Praia", items = listOf("Protetor solar", "Sunga", "Toalha", "Chinelo", "Água", "Óculos de sol", "Carregador", "Boné", "Lanche", "Dinheiro")).id.also { id -> app.notes.change(id) { it.tick(setOf(2), true) } }
+    }
+    @Test fun assistFindsANote() = assistNotes("57_assistente_nota", ThemeMode.LIGHT, "Quanto o encanador cobra mesmo?", "**150 a visita**, e só atende de manhã.", "Procurando nas notas") {
+        app.notes.add("Encanador", "Seu João, indicado pela Ana. Cobra 150 a visita e só atende de manhã.").id
+    }
+
     @Test fun notesShelf() = notes(ThemeMode.PAPER, "50_notas", lists = false, page = false)
     @Test fun notesPage() = notes(ThemeMode.LIGHT, "51_nota_aberta", lists = false, page = true)
     @Test fun listsShelf() = notes(ThemeMode.PAPER, "52_listas", lists = true, page = false)

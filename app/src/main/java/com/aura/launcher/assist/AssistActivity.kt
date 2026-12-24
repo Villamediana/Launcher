@@ -197,6 +197,9 @@ class AssistActivity : ComponentActivity(), AssistHost {
                         onOpenFile = ::openFile,
                         followed = followed.count { !it.over },
                         follows = { com.aura.launcher.ui.settings.FollowList(app.follows) },
+                        note = { id ->
+                            com.aura.launcher.notes.NoteCard(app.notes, id) { com.aura.launcher.notes.NotesActivity.open(this@AssistActivity, it); finish() }
+                        },
                         browser = {
                             com.aura.launcher.browser.BrowserPeek(app.browser) {
                                 com.aura.launcher.browser.BrowserActivity.open(this@AssistActivity)

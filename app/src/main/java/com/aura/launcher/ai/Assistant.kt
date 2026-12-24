@@ -52,6 +52,8 @@ data class Turn(
     val memories: List<MemoryNote> = emptyList(),
     /** The browser was used: the card shows its page. */
     val browsed: Boolean = false,
+    /** Notes and lists saved, changed or opened: the card shows them as they are now. */
+    val notes: List<Int> = emptyList(),
     /** Stable for the card's animations while older turns scroll away. */
     val id: Long = nextId(),
 ) {
@@ -85,6 +87,8 @@ interface AssistHost {
     fun close()
     /** Pictures a function brought back (a QR code, a photo), shown above the answer. */
     fun show(images: List<WebImage>) {}
+    /** A note or a list to have on the card, by its number. */
+    fun showNote(id: Int) {}
     /** Pictures for the model itself to look at (its camera, the screen): sent with the next request. */
     fun see(pictures: List<Attachment>) {}
     /** Asks the person for an Android permission (once); false when refused or no screen is open to ask on. */
@@ -141,6 +145,7 @@ object AssistToolbox {
         addAll(DeviceTools.all())
         add(com.aura.launcher.browser.BrowserTool(alone = alone != null) { app.browser })
         add(alone ?: com.aura.launcher.ai.follow.FollowTool({ app.follows }))
+        add(com.aura.launcher.notes.NotesTool({ app.notes }, alone = alone != null))
         addAll(com.aura.launcher.ai.memory.MemoryTools.all(app.memory))
         addAll(com.aura.launcher.ai.mcp.McpTools.all(app.mcp, map { it.name }.toSet()))
     }
@@ -226,6 +231,8 @@ class Assistant(
     },
     /** Title and site of the page in the browser, when the browser is what the person is looking at. */
     private val browserPage: suspend () -> String? = { app.browserPage() },
+    /** The note or list the person has open on the screen. */
+    private val openNote: () -> String? = { app.noteInFront() },
     /** A question finished while the card was closed: tell the person (true: a secret was in play — no text). */
     private val notifyDone: (Turn, Boolean) -> Unit = { t, secret -> AssistNotice.done(app, t, secret) },
 ) {
@@ -463,6 +470,7 @@ class Assistant(
         // Shown on the card as they come, like the search's pictures.
         val shown = object : AssistHost by host {
             override fun show(images: List<WebImage>) = edit { t -> t.copy(images = (t.images + images).distinctBy { it.full }.take(MAX_IMAGES)) }
+            override fun showNote(id: Int) = edit { t -> t.copy(notes = t.notes - id + id) }
             override fun see(pictures: List<Attachment>) { synchronized(sight) { sight += pictures } }
         }
         // Secrets read in this question ([released]): sending one anywhere needs a yes.
@@ -591,9 +599,10 @@ class Assistant(
         if (silent()) edit { it.copy(error = res.getString(com.aura.launcher.R.string.assist_no_answer)) }
     }
 
-    /** The page the person has open in the launcher's browser right now: "this" is usually that. */
+    /** The page or the note the person has open right now: "this" is usually that. */
     private suspend fun inFront(): String? =
-        browserPage()?.let { "browser open in front of them: ${it.replace(Regex("[\\[\\]\\s]+"), " ").take(120)}" }
+        (browserPage()?.let { "browser open in front of them: $it" } ?: openNote()?.let { "open in front of them: $it" })
+            ?.replace(Regex("[\\[\\]\\s]+"), " ")?.take(150)
 
     /** "[quarta-feira, 3 de dezembro de 2026, 10:41 · America/Sao_Paulo · Vila Mariana, São Paulo]" */
     private suspend fun contextLine(context: Context): String {
@@ -828,6 +837,12 @@ Following things:
 - Look only as often as it can really change, and when they would want to hear: a delivery two or three times a day, a price once, a queue every half hour. Not at night unless it matters. Every look costs battery and money.
 - To change, pause or drop one, find it with list when its number is not at hand.
 - A message that begins with [Follow #…] is you being called again, alone. Do its task and finish with follow, action report, exactly once, and no other words. Only look: do not buy, send, delete or change anything unless the task says so in so many words. tell only what is new and worth a buzz in the pocket, or what needs them (the site wants them to sign in again); otherwise leave tell out. Set next when a better moment than the usual one is clear ("arrives tomorrow": tomorrow morning), and done when it is over.
+
+Notes and lists:
+- notes holds what the person wants written down: to read again, to work through, to tick. It is theirs, and they open it without you; your memory is only what you know about them. Asked to keep a text or make a list, save it there.
+- When they want a list and give the purpose rather than the things ("what to take to the beach"), think it through and make it complete, short words, one thing each.
+- More on a subject they already have a list or a note about goes there, instead of starting another.
+- For something they once wrote down, look in notes, then answer with just what was asked; show the whole of it when they want to see it.
 
 Getting things done:
 - Besides the phone functions you may have functions from the person's own MCP server (messages, files, accounts…) and your memory functions.

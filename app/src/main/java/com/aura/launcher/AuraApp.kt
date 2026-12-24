@@ -83,6 +83,9 @@ class AuraApp : Application() {
     /** The one on the screen, while its page is there. */
     var openNote: (() -> Int?)? = null
 
+    /** The same, said in a few words for the assistant. */
+    fun noteInFront(): String? = openNote?.invoke()?.let(notes::get)?.let { "${if (it.isList) "list" else "note"} #${it.id} \"${it.name}\"" }
+
     private val browserMade = lazy {
         com.aura.launcher.browser.BrowserHub(this, scope).also { hub ->
             // The assistant is done: the tab it was working in may rest.

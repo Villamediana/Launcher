@@ -140,6 +140,8 @@ fun AssistScreen(
     onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
     /** The page the assistant is working on, for the question that took it there. */
     browser: @Composable () -> Unit = {},
+    /** A note or a list of the person's, by its number: as it is now, to be ticked right there. */
+    note: @Composable (Int) -> Unit = {},
     /** How many things the assistant follows by itself, and the list of them. */
     followed: Int = 0,
     follows: @Composable () -> Unit = {},
@@ -203,6 +205,7 @@ fun AssistScreen(
                     onView = onView,
                     onOpenFile = onOpenFile,
                     browser = browser,
+                    note = note,
                     modifier = Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp),
                 )
             }
@@ -522,6 +525,7 @@ private fun AnswerCard(
     onView: (List<Viewable>, Int) -> Unit = { _, _ -> },
     onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
     browser: @Composable () -> Unit,
+    note: @Composable (Int) -> Unit,
     modifier: Modifier,
 ) {
     val colors = Aura.colors
@@ -579,6 +583,8 @@ private fun AnswerCard(
                                     turn, working = if (i == state.turns.lastIndex) state.working else null, fresh = i == state.turns.lastIndex && !turn.done,
                                     onOpen = onOpen, onView = onView, onOpenFile = onOpenFile, onUndoMemory = { j -> onUndoMemory(i, j) },
                                     browser = browser.takeIf { turn.browsed && i == state.turns.lastIndex },
+                                    // Each one once, in the last answer it was in: it is the same thing in all of them.
+                                    notes = turn.notes.filter { id -> state.turns.drop(i + 1).none { id in it.notes } }, note = note,
                                 )
                             }
                         }
@@ -602,6 +608,8 @@ private fun TurnView(
     onOpenFile: (com.aura.launcher.ai.AttachedNote) -> Unit = {},
     onUndoMemory: (Int) -> Unit = {},
     browser: (@Composable () -> Unit)? = null,
+    notes: List<Int> = emptyList(),
+    note: @Composable (Int) -> Unit = {},
 ) {
     val colors = Aura.colors
     Column(Modifier.fillMaxWidth()) {
@@ -647,6 +655,12 @@ private fun TurnView(
         turn.error?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.danger)
+        }
+        notes.forEach { id ->
+            key(id) {
+                Spacer(Modifier.height(14.dp))
+                Box(Modifier.appear(fresh)) { note(id) }
+            }
         }
         if (turn.memories.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
