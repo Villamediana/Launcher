@@ -156,7 +156,7 @@ fun AppDrawerScreen(
     var searchFocused by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    val unhidden = remember(apps, hidden) { apps.filter { it.key !in hidden } }
+    val unhidden = remember(apps, hidden) { apps.filter { !it.own && it.key !in hidden } }
 
     /**
      * The last few apps this person opened, newest first.

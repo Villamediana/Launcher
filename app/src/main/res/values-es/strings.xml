@@ -217,6 +217,8 @@
     <string name="ob_perms_notif_access">Leer notificaciones (opcional)</string>
     <string name="ob_perms_allow">Permitir</string>
     <string name="ob_perms_note">Abre la página de Android ya en el interruptor de Launcher: actívalo y vuelve.</string>
+    <string name="world_apps">Apps</string>
+    <string name="world_apps_hint">El navegador</string>
     <string name="world_tela">Apariencia</string>
     <string name="world_tela_hint">Tema y fondo de pantalla</string>
     <string name="world_widgets_hint">Lo que aparece en la pantalla de inicio</string>

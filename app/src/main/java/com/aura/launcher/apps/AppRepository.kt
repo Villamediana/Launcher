@@ -53,6 +53,8 @@ data class AppEntry(
      * the user themselves sees goes through [displayLabel].
      */
     val alias: String? = null,
+    /** Part of the launcher ([OwnApp]): kept out of the drawer's list. */
+    val own: Boolean = false,
 ) {
     /** Stable identity used for favourites, hidden apps and usage counters. */
     val key: String get() = "$packageName/$className"
@@ -180,7 +182,7 @@ class AppRepository(
                     val label = runCatching { a.label?.toString() }.getOrNull().orEmpty()
                     if (label.isBlank()) continue
                     val pkg = a.componentName.packageName
-                    if (pkg == self && a.componentName.className != BROWSER) continue
+                    if (pkg == self && !OwnApp.has(a.componentName.className)) continue
                     val entryKey = "$pkg/${a.componentName.className}"
                     result += AppEntry(
                         label = label,
@@ -189,6 +191,7 @@ class AppRepository(
                         user = user,
                         category = a.applicationInfo?.category ?: ApplicationInfo.CATEGORY_UNDEFINED,
                         alias = aliases[entryKey],
+                        own = pkg == self,
                     )
                 }
             }
@@ -203,7 +206,7 @@ class AppRepository(
             val me = Process.myUserHandle()
             for (r in resolved) {
                 val ai = r.activityInfo ?: continue
-                if (ai.packageName == self && ai.name != BROWSER) continue
+                if (ai.packageName == self && !OwnApp.has(ai.name)) continue
                 val label = runCatching { r.loadLabel(context.packageManager).toString() }
                     .getOrNull().orEmpty()
                 if (label.isBlank()) continue
@@ -215,6 +218,7 @@ class AppRepository(
                     user = me,
                     category = ai.applicationInfo?.category ?: ApplicationInfo.CATEGORY_UNDEFINED,
                     alias = aliases[entryKey],
+                    own = ai.packageName == self,
                 )
             }
         }
@@ -371,9 +375,6 @@ class AppRepository(
 
     private companion object {
         const val TAG = "AppRepository"
-
-        /** The one screen of our own that is an app to the person. */
-        val BROWSER: String = com.aura.launcher.browser.BrowserActivity::class.java.name
 
         /**
          * The most an app's shortcuts may ever take, whatever the setting says.

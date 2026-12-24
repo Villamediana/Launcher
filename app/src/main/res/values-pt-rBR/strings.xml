@@ -217,6 +217,8 @@
     <string name="ob_perms_notif_access">Ler notificações (opcional)</string>
     <string name="ob_perms_allow">Permitir</string>
     <string name="ob_perms_note">Abre a página do Android já na chave do Launcher: ligue e volte.</string>
+    <string name="world_apps">Apps</string>
+    <string name="world_apps_hint">O navegador</string>
     <string name="world_tela">Aparência</string>
     <string name="world_tela_hint">Tema e papel de parede</string>
     <string name="world_widgets_hint">O que aparece na tela inicial</string>

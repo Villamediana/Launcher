@@ -35,8 +35,9 @@ sealed interface GestureAction {
     /** A short line describing this step, for logs. */
     fun summary(): String
 
+    /** [className] says which one, for a package with more than one (the launcher's own); empty in older gestures. */
     @Serializable
-    data class OpenApp(val packageName: String, val label: String) : GestureAction {
+    data class OpenApp(val packageName: String, val label: String, val className: String = "") : GestureAction {
         override fun summary() = "Open $label"
     }
 }

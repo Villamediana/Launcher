@@ -225,6 +225,7 @@ fun SettingsScreen(
             Text(
                 text = when (route) {
                     SettingsRoute.ROOT -> stringResource(R.string.settings_title)
+                    SettingsRoute.APPS -> worldTitle(World.APPS)
                     SettingsRoute.TELA -> worldTitle(World.TELA)
                     SettingsRoute.WIDGETS -> worldTitle(World.WIDGETS)
                     SettingsRoute.ACOES -> worldTitle(World.ACOES)
@@ -276,6 +277,7 @@ fun SettingsScreen(
             // Four pages, by what the person wants.
             when (shown) {
                 SettingsRoute.ROOT -> WorldsRoot(app = app, settings = settings, onOpen = { route = it.route })
+                SettingsRoute.APPS -> AppsSettings()
                 SettingsRoute.TELA -> HomeSubscreen(app = app, settings = settings, update = ::update)
                 SettingsRoute.WIDGETS -> WidgetsSettings(app = app, settings = settings, update = ::update)
                 SettingsRoute.ACOES -> GesturesSubscreen(app = app)
@@ -387,7 +389,7 @@ private fun HiddenAppsSection(app: AuraApp) {
     // Resolved against what is installed, so an app hidden and later uninstalled
     // leaves a key behind rather than a row for something that is not there.
     val entries = remember(hidden, apps) {
-        apps.filter { it.key in hidden }.sortedBy { it.displayLabel.lowercase() }
+        apps.filter { !it.own && it.key in hidden }.sortedBy { it.displayLabel.lowercase() }
     }
     if (entries.isEmpty()) return
 
@@ -843,10 +845,11 @@ internal fun PrimaryAction(
  * with. A subscreen is entered from the ROOT cards and left with the header's
  * back arrow (or the Android back button, wired via BackHandler above).
  */
-private enum class SettingsRoute { ROOT, TELA, WIDGETS, ACOES, IA, DADOS }
+private enum class SettingsRoute { ROOT, APPS, TELA, WIDGETS, ACOES, IA, DADOS }
 
 private val World.route: SettingsRoute
     get() = when (this) {
+        World.APPS -> SettingsRoute.APPS
         World.TELA -> SettingsRoute.TELA
         World.WIDGETS -> SettingsRoute.WIDGETS
         World.ACOES -> SettingsRoute.ACOES

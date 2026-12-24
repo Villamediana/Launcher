@@ -343,7 +343,7 @@ private fun AppPicker(app: AuraApp, onPick: (GestureAction) -> Unit, onDismiss: 
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onPick(GestureAction.OpenApp(entry.packageName, entry.label)) }
+                        .clickable { onPick(GestureAction.OpenApp(entry.packageName, entry.label, entry.className)) }
                         .padding(horizontal = 12.dp, vertical = 11.dp),
                 )
             }

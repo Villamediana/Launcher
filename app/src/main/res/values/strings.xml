@@ -241,6 +241,8 @@
     <string name="ob_perms_notif_access">Read notifications (optional)</string>
     <string name="ob_perms_allow">Allow</string>
     <string name="ob_perms_note">Opens Android\'s page right at Launcher\'s switch: turn it on and come back.</string>
+    <string name="world_apps">Apps</string>
+    <string name="world_apps_hint">The browser</string>
     <string name="world_tela">Appearance</string>
     <string name="world_tela_hint">Theme and wallpaper</string>
     <string name="world_widgets_hint">What shows on the home screen</string>

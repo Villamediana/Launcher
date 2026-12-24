@@ -113,7 +113,7 @@ fun HomeScreen(
 
     // Which letters would actually land somewhere in the drawer.
     val activeLetters = remember(apps, hidden) {
-        apps.asSequence().filter { it.key !in hidden }.map { it.bucket }.toSet()
+        apps.asSequence().filter { !it.own && it.key !in hidden }.map { it.bucket }.toSet()
     }
 
     // Only what the user pinned. An automatic "most used" list meant apps

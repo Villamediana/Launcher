@@ -127,8 +127,9 @@
         </activity>
 
         <!--
-          The browser: its own place in the drawer and among the recents, so it
-          is opened, pinned to the home screen or given a gesture like any app.
+          The launcher's own apps (OwnApp), each with its place among the
+          recents, so it is opened, pinned to the home screen or given a
+          gesture like any app. Listed in Settings › Apps, not in the drawer.
         -->
         <activity
             android:name=".browser.BrowserActivity"

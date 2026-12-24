@@ -3,6 +3,7 @@ package com.aura.launcher.gestures
 import android.content.Intent
 import android.util.Log
 import com.aura.launcher.AuraApp
+import com.aura.launcher.apps.AppEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,11 +20,16 @@ object GestureRunner {
 
     private suspend fun perform(app: AuraApp, action: GestureAction) = when (action) {
         is GestureAction.OpenApp -> withContext(Dispatchers.Main) {
-            val entry = app.appRepository.apps.value
-                .firstOrNull { it.packageName == action.packageName }
+            val entry = pick(app.appRepository.apps.value, action)
             if (entry != null) app.appRepository.launch(entry)
             else launchByPackage(app, action.packageName, action.label)
         }
+    }
+
+    /** The app a gesture opens: the very screen it was made for, else the one with its name, else the package's first. */
+    internal fun pick(apps: List<AppEntry>, action: GestureAction.OpenApp): AppEntry? {
+        val there = apps.filter { it.packageName == action.packageName }
+        return there.firstOrNull { it.className == action.className } ?: there.firstOrNull { it.label == action.label } ?: there.firstOrNull()
     }
 
     private fun launchByPackage(app: AuraApp, packageName: String, label: String) {

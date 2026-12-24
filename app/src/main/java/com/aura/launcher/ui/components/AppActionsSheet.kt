@@ -232,7 +232,8 @@ fun AppActionsSheet(
                 renaming = true
             }
 
-            SheetAction(
+            // What is part of the launcher is not in the drawer to begin with.
+            if (!entry.own) SheetAction(
                 icon = Icons.Outlined.VisibilityOff,
                 label = if (isHidden) stringResource(R.string.app_action_show) else stringResource(R.string.app_action_hide),
             ) {
@@ -252,8 +253,8 @@ fun AppActionsSheet(
                 onDismiss()
             }
 
-            // The browser is part of the launcher: removing it would remove both.
-            if (entry.packageName != app.packageName) SheetAction(
+            // Removing a part of the launcher would remove all of it.
+            if (!entry.own) SheetAction(
                 icon = Icons.Outlined.DeleteOutline,
                 label = stringResource(R.string.app_action_uninstall),
                 tint = colors.danger,
