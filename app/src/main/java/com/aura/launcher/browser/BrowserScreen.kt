@@ -206,7 +206,7 @@ internal fun PageView(hub: BrowserHub, tab: Tab, modifier: Modifier = Modifier.f
         onDispose { if (noKeyboard) window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) }
     }
     AndroidView(
-        factory = { PageFrame(it) { hub.touched(tab) } },
+        factory = { PageFrame(it, hub::touched) },
         update = { hub.mount(tab, it) },
         onRelease = { hub.unmount(tab, it) },
         modifier = modifier,

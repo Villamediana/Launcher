@@ -4,7 +4,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.PermissionRequest
-import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
-/** The assistant and the person touch the same page: the keyboard and the sound are for the person. */
+/** The assistant and the person touch the same page: the keyboard is for the person. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "pt-rBR")
 class WhoseFingerTest {
@@ -92,21 +91,11 @@ class WhoseFingerTest {
         assertFalse(refused)
     }
 
-    @Test fun aTouchedPagePlaysOnByItselfAndTheNextSiteStartsQuiet() {
+    /** Our rule for sound goes in with the page; where it cannot, the WebView's own has to stay, or every page would play by itself. */
+    @Test fun aWebViewThatDoesNotTakeOurRuleKeepsItsOwn() {
         val hub = ui { BrowserHub(rule.activity, CoroutineScope(Dispatchers.Main)) }
-        val tab = ui { hub.open("https://musica.com/a") }
-        rule.setContent { AuraTheme { PageView(hub, tab) } }
-        rule.waitForIdle()
-        val view: WebView = tab.view!!
-        assertTrue(view.settings.mediaPlaybackRequiresUserGesture)
-        finger(view.parent as View)
-        assertFalse(view.settings.mediaPlaybackRequiresUserGesture)
-        ui { TabClient(hub, tab).onPageStarted(view, "https://musica.com/b", null) }
-        assertFalse(view.settings.mediaPlaybackRequiresUserGesture)
-        ui { TabClient(hub, tab).onPageStarted(view, "https://jornal.com", null) }
-        assertTrue(view.settings.mediaPlaybackRequiresUserGesture)
-        finger(view.parent as View)
-        ui { hub.go(tab, "outro.com") }
+        val view = ui { hub.wake(hub.open("https://musica.com/a")) }
+        assertFalse(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT))
         assertTrue(view.settings.mediaPlaybackRequiresUserGesture)
     }
 

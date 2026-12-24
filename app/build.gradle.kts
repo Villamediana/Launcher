@@ -152,6 +152,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.palette)
     implementation(libs.androidx.exifinterface)
+    // The browser: a script of ours in every frame of a page before the page's own (res/raw/sound.js).
+    implementation(libs.androidx.webkit)
 
     implementation(libs.okhttp)
     // The assistant's own camera: a photo for it to see, without leaving the card.

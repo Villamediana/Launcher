@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.aura.launcher.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +65,10 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     private val backstage = Backstage(app)
     internal val downloads = Downloads(this, app, scope, driver)
     /** See res/raw/files.js. */
-    internal val pageStart: String by lazy { app.resources.openRawResource(R.raw.files).bufferedReader().use { it.readText() } }
+    internal val pageStart: String by lazy { script(R.raw.files) }
+    /** See res/raw/sound.js. */
+    private val soundRule: String by lazy { script(R.raw.sound) }
+    private fun script(id: Int) = app.resources.openRawResource(id).bufferedReader().use { it.readText() }
 
     val tabs = mutableStateListOf<Tab>()
     var current by mutableStateOf<Tab?>(null)
@@ -94,14 +99,7 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     internal fun handsFree(tab: Tab) = driven === tab && !byPerson
 
     /** The person's own finger on the page, and not one of [PageDriver]'s. */
-    internal fun touched(tab: Tab) {
-        byPerson = true
-        // From here on the page plays what it likes, as in any browser: the next song needs no finger.
-        tab.view?.settings?.mediaPlaybackRequiresUserGesture = false
-    }
-
-    /** Another site makes no sound of its own until the person touches it. */
-    internal fun quieten(tab: Tab) { tab.view?.settings?.mediaPlaybackRequiresUserGesture = true }
+    internal fun touched() { byPerson = true }
 
     /** The browser's own screen, when it is in front. */
     var window by mutableStateOf<BrowserWindow?>(null)
@@ -172,7 +170,6 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     /** Goes to what was typed, in [tab]. */
     fun go(tab: Tab, typed: String) {
         val url = Address.of(typed)
-        if (Address.host(url) != Address.host(tab.url)) quieten(tab)
         tab.url = url
         tab.loading = true
         tab.title = ""
@@ -220,6 +217,7 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         }
+        hush(view)
         dress(view, tab.desktop)
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -239,6 +237,15 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
         if (back == null || view.restoreState(back) == null) if (tab.url.isNotEmpty()) view.loadUrl(tab.url)
         thin(keep = tab)
         return view
+    }
+
+    /** Quiet until touched, by our rule instead of the WebView's (see sound.js). One too old to take ours keeps its own. */
+    private fun hush(view: WebView) {
+        view.settings.mediaPlaybackRequiresUserGesture = runCatching {
+            val takes = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+            if (takes) WebViewCompat.addDocumentStartJavaScript(view, soundRule, setOf("*"))
+            !takes
+        }.getOrDefault(true)
     }
 
     /** A phone's browser, or a computer's. */
