@@ -1,5 +1,6 @@
 package com.aura.launcher.notes
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -60,11 +61,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -78,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -92,18 +96,44 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.aura.launcher.AuraApp
 import com.aura.launcher.R
 import com.aura.launcher.ui.components.PaperCard
 import com.aura.launcher.ui.components.SectionLabel
 import com.aura.launcher.ui.components.SwipeAway
 import com.aura.launcher.ui.theme.Aura
-import com.aura.launcher.ui.theme.PaperTexture
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+/**
+ * [NotesScreen] as the launcher shows it, in a window of its own or as one more
+ * page of Settings: while it is there, the assistant knows which one is open.
+ */
+@Composable
+internal fun NotesPlace(app: AuraApp, lists: Boolean, open: Int?, onOpen: (Int?) -> Unit, onLeave: () -> Unit) {
+    val context = LocalContext.current
+    val now by rememberUpdatedState(open)
+    LifecycleStartEffect(app) {
+        val inFront: () -> Int? = { now }
+        app.openNote = inFront
+        onStopOrDispose { if (app.openNote === inFront) app.openNote = null }
+    }
+    NotesScreen(
+        app.notes, lists, open, onOpen,
+        onShare = { note ->
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, note.plain()).putExtra(Intent.EXTRA_SUBJECT, note.name)
+            runCatching { context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        },
+        onLeave = onLeave,
+    )
+}
 
 /** The notes, or the lists: the shelf with all of them, and the page of the one that is [open]. */
 @Composable
@@ -124,19 +154,25 @@ internal fun NotesScreen(
     /** Just deleted: it can still come back. */
     var dropped by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    fun closePage() {
-        open?.let { id ->
-            if (adding.isNotBlank()) notes.change(id) { it.plus(listOf(adding)) }
-            if (notes.get(id)?.blank == true) notes.remove(id)
-        }
-        onOpen(null)
+    /** What was still being written goes on the list; a page nothing was written on leaves nothing behind. */
+    fun tidy() {
+        val id = open ?: return
+        if (adding.isNotBlank()) notes.change(id) { it.plus(listOf(adding)) }
+        if (notes.get(id)?.blank == true) notes.remove(id)
     }
+    fun closePage() { tidy(); onOpen(null) }
     fun drop(id: Int) {
         dropped = id.takeIf { notes.get(id)?.blank == false }
         notes.remove(id)
         if (open == id) onOpen(null)
     }
     BackHandler { if (open != null) closePage() else onLeave() }
+    // Put away with a page open, without the arrow. A window that Android closes to bring back
+    // later is another matter: it keeps what was being written, to go on from there.
+    // (A lambda: two references to the same local function count as equal, and the first would stay.)
+    val putAway by rememberUpdatedState { tidy() }
+    val life = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(life) { onDispose { if (life.currentState != Lifecycle.State.DESTROYED) putAway() } }
 
     // Deleted by the assistant while it was open: there is no page to be on.
     val there = open == null || all.any { it.id == open && it.gone == 0L }
@@ -177,7 +213,6 @@ internal fun NotesScreen(
                 Undo(said) { dropped?.let(notes::restore); dropped = null }
             }
         }
-        PaperTexture()
     }
 }
 

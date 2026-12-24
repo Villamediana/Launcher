@@ -1,9 +1,15 @@
 package com.aura.launcher
 
 import android.os.Process
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.aura.launcher.apps.AppEntry
 import com.aura.launcher.apps.OwnApp
@@ -46,6 +52,33 @@ class OwnAppTest {
         rule.onNodeWithText("Apps").performClick()
         rule.onNodeWithText("Navegador").performClick()
         assertEquals(BrowserActivity::class.java.name, shadowOf(app).nextStartedActivity?.component?.className ?: shadowOf(rule.activity).nextStartedActivity.component?.className)
+    }
+
+    /** Without leaving the launcher: another window would flash on the way in and on the way back. */
+    @Test fun notesAndListsArePagesOfSettings() {
+        val app: AuraApp = ApplicationProvider.getApplicationContext()
+        var shown by mutableStateOf(true)
+        rule.setContent { AuraTheme { if (shown) SettingsScreen(app, Settings(onboarded = true, language = AppLanguage.PORTUGUESE), onClose = {}) } }
+        rule.onNodeWithText("Apps").performClick()
+        rule.onNodeWithText("Notas").performClick()
+        rule.onNodeWithText("Nenhuma nota").assertExists()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Navegador").assertExists()
+
+        rule.onNodeWithText("Listas").performClick()
+        rule.onNodeWithContentDescription("Nova lista").performClick()
+        rule.onNodeWithTag("new").performTextInput("Leite")
+        assertTrue(app.noteInFront()!!.startsWith("list #"))
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertNull(shadowOf(rule.activity).nextStartedActivity)
+
+        // Settings swept away with the line half written: it is on the list all the same.
+        shown = false
+        rule.waitForIdle()
+        assertNull(app.noteInFront())
+        val list = app.notes.list().single()
+        assertEquals(listOf("Leite"), list.items!!.map { it.text })
+        app.notes.remove(list.id)
     }
 
     @Test fun gestureOpensTheScreenItWasMadeFor() {

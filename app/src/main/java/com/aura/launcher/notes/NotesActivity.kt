@@ -16,9 +16,10 @@ import com.aura.launcher.AuraApp
 import com.aura.launcher.ui.WithAppLanguage
 import com.aura.launcher.ui.defaultLanguageFor
 import com.aura.launcher.ui.theme.AuraTheme
+import com.aura.launcher.ui.theme.PaperTexture
 import com.aura.launcher.ui.theme.isDark
 
-/** The notes, an app inside the launcher. */
+/** The notes in a window of their own: from the search, a gesture, the home screen or the assistant. Settings shows them in place. */
 open class NotesActivity : ComponentActivity() {
 
     /** Lists instead of notes. */
@@ -26,9 +27,6 @@ open class NotesActivity : ComponentActivity() {
 
     private val app: AuraApp get() = application as AuraApp
     private var open by mutableStateOf<Int?>(null)
-
-    /** What the assistant takes for "this" while the screen is here. */
-    private val inFront: () -> Int? = { open }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,7 +43,8 @@ open class NotesActivity : ComponentActivity() {
             }
             WithAppLanguage(settings.language ?: defaultLanguageFor(this)) {
                 AuraTheme(mode = settings.themeMode) {
-                    NotesScreen(app.notes, lists, open, onOpen = { open = it }, onShare = ::share, onLeave = ::finish)
+                    NotesPlace(app, lists, open, onOpen = { open = it }, onLeave = ::finish)
+                    PaperTexture()
                 }
             }
         }
@@ -62,21 +61,6 @@ open class NotesActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(NOTE, open ?: 0)
-    }
-
-    override fun onStart() {
-        super.onStart()
-        app.openNote = inFront
-    }
-
-    override fun onStop() {
-        if (app.openNote === inFront) app.openNote = null
-        super.onStop()
-    }
-
-    private fun share(note: Note) {
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, note.plain()).putExtra(Intent.EXTRA_SUBJECT, note.name)
-        runCatching { startActivity(Intent.createChooser(send, null)) }
     }
 
     companion object {

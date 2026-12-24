@@ -107,18 +107,32 @@ class NotesScreenTest {
         assertEquals(listOf("- Uva"), lines(l.id))
     }
 
+    /** Android closes a window to bring it back later with what was being written: it cannot also be on the list. */
+    @Test fun closedByAndroidItAddsNothing() {
+        val a = notes.add("Feira", items = listOf("Banana"))
+        NotesActivity.open(app, a)
+        val c = Robolectric.buildActivity(ListsActivity::class.java, shadowOf(app).nextStartedActivity).setup()
+        rule.waitForIdle()
+        rule.onNodeWithTag("new").performTextInput("Uva")
+        rule.waitForIdle()
+        c.saveInstanceState(android.os.Bundle()).pause().stop().destroy()
+        assertEquals(listOf("- Banana"), lines(a.id))
+    }
+
     @Test fun openedOnOneAndThenOnAnother() {
         val a = notes.add("Feira", items = listOf("Banana")); val b = notes.add("Mala", items = listOf("Sunga"))
         NotesActivity.open(app, a)
         val asked = shadowOf(app).nextStartedActivity
         assertEquals(ListsActivity::class.java.name, asked.component!!.className)
-        val c = Robolectric.buildActivity(ListsActivity::class.java, asked).create().start()
+        val c = Robolectric.buildActivity(ListsActivity::class.java, asked).setup()
+        rule.waitForIdle()
         assertEquals(a.id, app.openNote!!.invoke())
         NotesActivity.open(app, b)
         c.newIntent(shadowOf(app).nextStartedActivity)
+        rule.waitForIdle()
         assertEquals(b.id, app.openNote!!.invoke())
         // Out of sight, it is not what the person means by "this" any more.
-        c.stop(); assertNull(app.openNote)
+        c.pause().stop(); assertNull(app.openNote)
         c.destroy()
         NotesActivity.open(app, notes.add("Wi-Fi", "rede"))
         assertEquals(NotesActivity::class.java.name, shadowOf(app).nextStartedActivity.component!!.className)

@@ -337,7 +337,7 @@ class ScreenShots {
         rule.mainClock.autoAdvance = false
         val (note, list) = sampleNotes()
         rule.setContent {
-            AuraTheme(mode = mode) { com.aura.launcher.notes.NotesScreen(app.notes, lists, if (!page) null else if (lists) list else note, {}, {}, {}) }
+            AuraTheme(mode = mode) { com.aura.launcher.notes.NotesScreen(app.notes, lists, if (!page) null else if (lists) list else note, {}, {}, {}); com.aura.launcher.ui.theme.PaperTexture() }
         }
         rule.mainClock.advanceTimeBy(1_000)
         save(name)

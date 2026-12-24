@@ -68,7 +68,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aura.launcher.AuraApp
+import com.aura.launcher.apps.OwnApp
 import com.aura.launcher.data.Settings
+import com.aura.launcher.notes.NotesPlace
 import com.aura.launcher.ui.onboarding.rememberHomeRoleState
 import com.aura.launcher.ui.components.PaperCard
 import androidx.compose.ui.text.style.TextOverflow
@@ -164,7 +166,21 @@ fun SettingsScreen(
     // to the panel's own close, which is what the header X already calls.
     BackHandler(enabled = route != SettingsRoute.ROOT) { route = SettingsRoute.ROOT }
 
-    Column(
+    // The notes and the lists open right here, one page further in. Through a
+    // window of their own Android puts the launcher away and brings it back.
+    val context = LocalContext.current
+    var notes by remember { mutableStateOf<OwnApp?>(null) }
+
+    androidx.compose.animation.AnimatedContent(
+        targetState = notes,
+        transitionSpec = { turnPage(forward = targetState != null) },
+        label = "settingsNotes",
+        modifier = Modifier.fillMaxSize(),
+    ) { shelf ->
+    if (shelf != null) {
+        var open by remember { mutableStateOf<Int?>(null) }
+        NotesPlace(app, lists = shelf == OwnApp.LISTS, open = open, onOpen = { open = it }, onLeave = { notes = null })
+    } else Column(
         modifier = Modifier
             .fillMaxSize()
             // Cutout included, for the same reason the drawer does it: with the
@@ -246,22 +262,9 @@ fun SettingsScreen(
             }
         }
 
-        // Pages move along one axis: going in slides the new page from the
-        // right, coming back brings the list in from the left, so where you
-        // are is also where you came from.
         androidx.compose.animation.AnimatedContent(
             targetState = route,
-            transitionSpec = {
-                val forward = targetState != SettingsRoute.ROOT
-                val dir = if (forward) 1 else -1
-                (
-                    androidx.compose.animation.slideInHorizontally(ROUTE_SLIDE) { it / 5 * dir } +
-                        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 40))
-                    ) togetherWith (
-                    androidx.compose.animation.slideOutHorizontally(ROUTE_SLIDE) { -it / 8 * dir } +
-                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
-                    )
-            },
+            transitionSpec = { turnPage(forward = targetState != SettingsRoute.ROOT) },
             label = "settingsRoute",
             modifier = Modifier.fillMaxSize(),
         ) { shown ->
@@ -274,7 +277,7 @@ fun SettingsScreen(
             // Four pages, by what the person wants.
             when (shown) {
                 SettingsRoute.ROOT -> WorldsRoot(app = app, settings = settings, onOpen = { route = it.route })
-                SettingsRoute.APPS -> AppsSettings()
+                SettingsRoute.APPS -> AppsSettings { own -> if (own == OwnApp.BROWSER) own.open(context) else notes = own }
                 SettingsRoute.TELA -> HomeSubscreen(app = app, settings = settings, update = ::update)
                 SettingsRoute.WIDGETS -> WidgetsSettings(app = app, settings = settings, update = ::update)
                 SettingsRoute.ACOES -> GesturesSubscreen(app = app)
@@ -285,6 +288,23 @@ fun SettingsScreen(
         }
         }
     }
+    }
+}
+
+/**
+ * Pages move along one axis: going in slides the new page from the right,
+ * coming back brings the list in from the left, so where you are is also
+ * where you came from.
+ */
+private fun turnPage(forward: Boolean): androidx.compose.animation.ContentTransform {
+    val dir = if (forward) 1 else -1
+    return (
+        androidx.compose.animation.slideInHorizontally(ROUTE_SLIDE) { it / 5 * dir } +
+            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 40))
+        ) togetherWith (
+        androidx.compose.animation.slideOutHorizontally(ROUTE_SLIDE) { -it / 8 * dir } +
+            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+        )
 }
 
 private val ROUTE_SLIDE = androidx.compose.animation.core.spring(

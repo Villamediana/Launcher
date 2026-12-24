@@ -8,20 +8,18 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.aura.launcher.apps.OwnApp
 
 /** The launcher's own apps, a tap away. */
 @Composable
-internal fun AppsSettings() {
-    val context = LocalContext.current
+internal fun AppsSettings(onOpen: (OwnApp) -> Unit) {
     Spacer(Modifier.height(6.dp))
     SettingsGroup {
         OwnApp.entries.forEachIndexed { i, own ->
             if (i > 0) Divider()
-            PlaceRow(iconOf(own), stringResource(own.title)) { own.open(context) }
+            PlaceRow(iconOf(own), stringResource(own.title)) { onOpen(own) }
         }
     }
 }
