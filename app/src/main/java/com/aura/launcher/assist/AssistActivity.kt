@@ -33,7 +33,8 @@ import com.aura.launcher.ui.toLocale
 
 /**
  * What the phone's assistant button opens: a see-through window over the app
- * in front, the pill listening straight away.
+ * in front, with the conversation so far and the pill to speak or write. It
+ * listens when asked to, and not before: often one only comes to read.
  *
  * The launcher is offered as the phone's assistant by handling
  * ACTION_ASSIST; Android lists it under Default apps › Digital assistant.
@@ -151,7 +152,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
         assistant.screen = this
         AssistNotice.clear(this)
         showFound(intent)
-        // Opening starts on the voice pill; the half-written text waits behind the pencil.
+        // Opening starts on the pill; the half-written text waits behind the pencil.
         if (savedInstanceState == null) AssistDraft.typing.value = false
         val language = app.currentSettings.value.language ?: defaultLanguageFor(this)
         val hearModel = app.ai.config.value.hearModel
@@ -223,10 +224,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
             }
         }
         assistant.prepare(this)
-        // Opened from the "done" notification, or a question still going: show it, do not listen over it.
-        val showOnly = intent.getBooleanExtra(EXTRA_SHOW, false) || assistant.working
-        if (savedInstanceState == null && askWritten()) return
-        if (savedInstanceState == null && app.ai.config.value.ready && !showOnly) listen()
+        if (savedInstanceState == null) askWritten()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -234,7 +232,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
         if (!intent.getBooleanExtra(EXTRA_VIA_SESSION, false) && !intent.getBooleanExtra(EXTRA_SHOW, false)) ScreenGrab.clear()
         if (askWritten()) return
         showFound(intent)
-        // The button pressed again while open: listen again.
+        // The button pressed again with the card already there: that is to speak.
         if (!intent.getBooleanExtra(EXTRA_SHOW, false)) AssistDraft.typing.value = false
         if (app.ai.config.value.ready && !intent.getBooleanExtra(EXTRA_SHOW, false)) listen()
     }
@@ -339,7 +337,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
     }
 
     companion object {
-        /** Open to show what is there (the "done" notification), without listening. */
+        /** Open to show what is there (the "done" notification), even over a card already open. */
         const val EXTRA_SHOW = "show"
         /** The number of the followed thing the notification was about. */
         const val EXTRA_FOLLOW = "follow"
