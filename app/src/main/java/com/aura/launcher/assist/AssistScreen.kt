@@ -242,7 +242,9 @@ fun AssistScreen(
             }
             if (typing && !notReady) {
                 TypeBar(
-                    text = draft, onText = { draft = it }, hasPending = pending.isNotEmpty(), onAttach = onAttach,
+                    // A keyboard hands over the word it was still composing when the box goes away: after
+                    // sending, that would be the whole question back in it.
+                    text = draft, onText = { if (typing) draft = it }, hasPending = pending.isNotEmpty(), onAttach = onAttach,
                     onSend = { onSend(it); typing = false; draft = "" }, onVoice = { typing = false; onTalk() },
                 )
             } else {
