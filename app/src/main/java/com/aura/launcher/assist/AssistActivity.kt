@@ -201,7 +201,7 @@ class AssistActivity : ComponentActivity(), AssistHost {
                             com.aura.launcher.notes.NoteCard(app.notes, id) { com.aura.launcher.notes.NotesActivity.open(this@AssistActivity, it); finish() }
                         },
                         browser = {
-                            com.aura.launcher.browser.BrowserPeek(app.browser) {
+                            com.aura.launcher.browser.BrowserPeek(app.browser, writing = AssistDraft.typing.value) {
                                 com.aura.launcher.browser.BrowserActivity.open(this@AssistActivity)
                                 finish()
                             }

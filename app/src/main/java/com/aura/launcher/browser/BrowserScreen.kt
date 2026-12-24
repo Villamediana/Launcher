@@ -1,7 +1,12 @@
 package com.aura.launcher.browser
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -67,6 +72,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -87,6 +93,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -145,7 +152,7 @@ internal fun BrowserScreen(
                 if (tab != null) key(tab.id, tab.lives) {
                     if (tab.blank) StartPage(hub, onOpen = { tab.lent = false; hub.go(tab, it) })
                     else {
-                        if (inFront) PageView(hub, tab)
+                        if (inFront) PageView(hub, tab, writing = typing || finding)
                         tab.trouble?.let { Trouble(tab, it) { hub.reload(tab) } }
                     }
                 }
@@ -180,16 +187,43 @@ internal fun BrowserScreen(
     }
 }
 
-/** The tab's page, borrowed from the hub for as long as this is on the screen. */
+/**
+ * The tab's page, borrowed from the hub for as long as this is on the screen.
+ * [writing]: the person is in a box of ours in this same window, and needs the keyboard.
+ */
 @Composable
-internal fun PageView(hub: BrowserHub, tab: Tab, modifier: Modifier = Modifier.fillMaxSize()) {
+internal fun PageView(hub: BrowserHub, tab: Tab, modifier: Modifier = Modifier.fillMaxSize(), writing: Boolean = false) {
+    val window = LocalView.current.context.activity()?.window
+    val noKeyboard = hub.handsFree(tab) && !writing
+    // A page calls the keyboard as soon as one of its fields is tapped, whoever tapped it. Refusing it
+    // is up to the whole window: Android has no way to say it of one view.
+    DisposableEffect(window, noKeyboard) {
+        if (noKeyboard) {
+            // The last one to have had the keyboard may still call it. If that was the page, its frame takes that place.
+            tab.view?.takeIf { it.hasFocus() }?.let { (it.parent as? View)?.requestFocus() }
+            window?.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        }
+        onDispose { if (noKeyboard) window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) }
+    }
     AndroidView(
-        factory = { FrameLayout(it) },
+        factory = { PageFrame(it) { hub.touched(tab) } },
         update = { hub.mount(tab, it) },
         onRelease = { hub.unmount(tab, it) },
         modifier = modifier,
     )
 }
+
+/** What the page sits in. Only the person's fingers come through here: the assistant's go straight to the page. */
+private class PageFrame(context: Context, private val onFinger: () -> Unit) : FrameLayout(context) {
+    init { isFocusableInTouchMode = true }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) onFinger()
+        return super.dispatchTouchEvent(e)
+    }
+}
+
+private tailrec fun Context.activity(): Activity? = when (this) { is Activity -> this; is ContextWrapper -> baseContext.activity(); else -> null }
 
 @Composable
 private fun Bar(
@@ -423,9 +457,10 @@ private fun Ask(q: Question, onAnswered: () -> Unit) {
  * The page in the assistant's card: one line, folded, because the assistant
  * needs nobody watching. Unfolded it is the page itself, live while the work
  * goes on and still afterwards; a tap on it opens the browser there.
+ * [writing]: see [PageView].
  */
 @Composable
-fun BrowserPeek(hub: BrowserHub, onOpen: () -> Unit) {
+fun BrowserPeek(hub: BrowserHub, writing: Boolean = false, onOpen: () -> Unit) {
     val colors = Aura.colors
     val tab = hub.worked ?: return
     // Already on the screen behind the card: showing it twice would take it away from there.
@@ -459,6 +494,7 @@ fun BrowserPeek(hub: BrowserHub, onOpen: () -> Unit) {
                         .wrapContentSize(Alignment.TopStart, unbounded = true)
                         .requiredSize(wide, (config.screenHeightDp * Backstage.HEIGHT).dp)
                         .graphicsLayer { scaleX = k; scaleY = k; transformOrigin = TransformOrigin(0f, 0f) },
+                    writing = writing,
                 )
             } else tab.picture?.let {
                 Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = Alignment.TopCenter)

@@ -62,8 +62,9 @@ internal class Backstage(private val app: Context) {
         val p = Presentation(app, d.display)
         p.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.WHITE))
-            // Never takes the keyboard or the focus from what the person is doing.
-            addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            // Never takes the focus from what the person is doing, nor the keyboard. FLAG_ALT_FOCUSABLE_IM
+            // must stay out: together with this one it asks for the keyboard instead of refusing it.
+            addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         }
         p.setCancelable(false)
         p.setContentView(holder)

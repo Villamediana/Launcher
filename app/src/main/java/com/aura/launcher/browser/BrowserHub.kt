@@ -84,6 +84,20 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     var driven by mutableStateOf<Tab?>(null)
         private set
 
+    /** A finger of the person's came down on the page since the assistant's last step. */
+    private var byPerson by mutableStateOf(false)
+
+    /**
+     * Only the assistant's hands are on [tab]: a field it touches is no reason for
+     * the keyboard to come up. The person touching the page may well want to write.
+     */
+    internal fun handsFree(tab: Tab) = driven === tab && !byPerson
+
+    /** The person's own finger on the page, and not one of [PageDriver]'s. */
+    internal fun touched(tab: Tab) {
+        byPerson = true
+    }
+
     /** The browser's own screen, when it is in front. */
     var window by mutableStateOf<BrowserWindow?>(null)
         private set
@@ -360,6 +374,7 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
     fun drive(tab: Tab): WebView {
         val view = wake(tab)
         driven = tab
+        byPerson = false
         if (tab !in errands) lastDriven = tab
         breathe()
         view.onResume()
