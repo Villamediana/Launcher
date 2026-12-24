@@ -151,8 +151,9 @@ fun HomeScreen(
         // Activity is only stopped — so a bare `LaunchedEffect(Unit)` loop goes
         // on ticking all day behind whatever they are actually using. Nobody
         // reads a clock they cannot see, and the first thing it does on the way
-        // back is read the time again.
-        clockLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        // back is read the time again. Started, not resumed: with the assistant's
+        // card in front the clock is still in sight, and has to stay right.
+        clockLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 now = Date()
                 // Tick on the minute boundary: the clock shows minutes, and a

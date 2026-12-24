@@ -163,7 +163,7 @@ fun CalendarPills(
     }
 
     val now by produceState(initialValue = System.currentTimeMillis(), lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 value = System.currentTimeMillis()
                 delay(60_000L - value % 60_000L + 50L)

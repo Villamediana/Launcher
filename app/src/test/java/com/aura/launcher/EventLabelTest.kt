@@ -28,5 +28,18 @@ class EventLabelTest {
         assertEquals("amanhã 12:00", event(24 * 60).whenLabel(res, noon))
         assertEquals("amanhã · dia todo", event(24 * 60, allDay = true).whenLabel(res, noon))
         assertEquals("dia todo", event(0, allDay = true).whenLabel(res, noon))
+        // Começou anteontem e ainda não acabou: é hoje.
+        assertEquals("dia todo", event(-2 * 24 * 60, lasts = 5 * 24 * 60, allDay = true).whenLabel(res, noon))
+    }
+
+    /** The calendar files whole days in Greenwich's midnight: here Christmas was showing on the 24th. */
+    @Test fun aWholeDayIsOnItsOwnDate() {
+        val here = java.time.ZoneId.of("America/Sao_Paulo")
+        val filed = java.time.Instant.parse("2026-12-25T00:00:00Z").toEpochMilli()
+        val shown = com.aura.launcher.data.wholeDay(filed, to = here)
+        assertEquals("2026-12-25T00:00-03:00[America/Sao_Paulo]", java.time.Instant.ofEpochMilli(shown).atZone(here).toString())
+        assertEquals(filed, com.aura.launcher.data.wholeDay(shown, here, java.time.ZoneOffset.UTC))
+        val east = java.time.ZoneId.of("Asia/Tokyo")
+        assertEquals("2026-12-25", java.time.Instant.ofEpochMilli(com.aura.launcher.data.wholeDay(filed, to = east)).atZone(east).toLocalDate().toString())
     }
 }

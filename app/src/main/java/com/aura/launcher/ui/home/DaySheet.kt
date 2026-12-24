@@ -434,7 +434,7 @@ internal data class DayRow(
  */
 internal fun buildDays(events: List<UpcomingEvent>): List<DayRow> {
     val today = midnight(System.currentTimeMillis())
-    val byDay = events.groupBy { midnight(it.startMillis) }
+    val byDay = events.groupBy { midnight(maxOf(it.startMillis, today)) }
 
     return (0 until DAYS_SHOWN).map { offset ->
         val start = addDays(today, offset)

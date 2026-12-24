@@ -11,6 +11,9 @@ import com.aura.launcher.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -56,6 +59,8 @@ data class UpcomingEvent(
      * tomorrow a weekday alone starts being ambiguous in the other direction.
      */
     private fun dayLabel(res: Resources, now: Long, locale: Locale): String? {
+        // Several days long and in the middle of them: it is on today, whenever it began.
+        if (allDay && startMillis <= now && endMillis > now) return null
         val start = Calendar.getInstance().apply { timeInMillis = startMillis }
         val reference = Calendar.getInstance().apply { timeInMillis = now }
 
@@ -70,6 +75,14 @@ data class UpcomingEvent(
         return SimpleDateFormat("EEE d MMM", locale).format(Date(startMillis))
     }
 }
+
+/**
+ * The calendar files a whole day as midnight to midnight in Greenwich, which
+ * in Brazil is nine in the evening of the day before: Christmas would be on
+ * the 24th. The same date, at midnight here.
+ */
+internal fun wholeDay(at: Long, from: ZoneId = ZoneOffset.UTC, to: ZoneId = ZoneId.systemDefault()): Long =
+    Instant.ofEpochMilli(at).atZone(from).toLocalDate().atStartOfDay(to).toInstant().toEpochMilli()
 
 /**
  * Reads the next few events from whatever calendars the phone already syncs.
@@ -93,8 +106,10 @@ class CalendarRepository(private val context: Context) {
             val now = System.currentTimeMillis()
             val until = now + TimeUnit.DAYS.toMillis(withinDays.toLong())
 
+            // A day wider on both sides: whole days are filed by another clock (see [wholeDay]).
+            val day = TimeUnit.DAYS.toMillis(1)
             val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
-                .let { ContentUris.appendId(it, now); ContentUris.appendId(it, until); it.build() }
+                .let { ContentUris.appendId(it, now - day); ContentUris.appendId(it, until + day); it.build() }
 
             val projection = arrayOf(
                 CalendarContract.Instances.EVENT_ID,
@@ -115,36 +130,38 @@ class CalendarRepository(private val context: Context) {
                     "${CalendarContract.Instances.BEGIN} ASC",
                 )?.use { cursor ->
                     buildList {
-                        while (cursor.moveToNext() && size < limit) {
+                        while (cursor.moveToNext()) {
                             val title = cursor.getString(1)?.trim().orEmpty()
-                            val begin = cursor.getLong(2)
-                            val end = cursor.getLong(3)
+                            val allDay = cursor.getInt(4) == 1
+                            val begin = cursor.getLong(2).let { if (allDay) wholeDay(it) else it }
+                            val end = cursor.getLong(3).let { if (allDay) wholeDay(it) else it }
                             // An event already finished is not upcoming, even if
                             // the instance window still includes it.
-                            if (end <= now) continue
+                            if (end <= now || begin > until) continue
                             add(
                                 UpcomingEvent(
                                     id = cursor.getLong(0),
                                     title = title.ifBlank { context.getString(R.string.event_untitled) },
                                     startMillis = begin,
                                     endMillis = end,
-                                    allDay = cursor.getInt(4) == 1,
+                                    allDay = allDay,
                                     location = cursor.getString(5)?.trim()?.takeIf { it.isNotEmpty() },
                                 )
                             )
                         }
-                    }
+                    }.sortedBy { it.startMillis }.take(limit)
                 }.orEmpty()
             }.getOrDefault(emptyList())
         }
 
     /** Opens the event in whatever calendar app handles it. */
     fun open(event: UpcomingEvent): Boolean = runCatching {
+        fun filed(at: Long) = if (event.allDay) wholeDay(at, ZoneId.systemDefault(), ZoneOffset.UTC) else at
         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
         context.startActivity(
             Intent(Intent.ACTION_VIEW, uri)
-                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.startMillis)
-                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endMillis)
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, filed(event.startMillis))
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, filed(event.endMillis))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
         true
