@@ -232,9 +232,16 @@ class AssistActivity : ComponentActivity(), AssistHost {
         if (!intent.getBooleanExtra(EXTRA_VIA_SESSION, false) && !intent.getBooleanExtra(EXTRA_SHOW, false)) ScreenGrab.clear()
         if (askWritten()) return
         showFound(intent)
-        // The button pressed again with the card already there: that is to speak.
-        if (!intent.getBooleanExtra(EXTRA_SHOW, false)) AssistDraft.typing.value = false
-        if (app.ai.config.value.ready && !intent.getBooleanExtra(EXTRA_SHOW, false)) listen()
+        if (!intent.getBooleanExtra(EXTRA_SHOW, false)) pressedAgain()
+    }
+
+    /** The button, with the card already there: once to speak, once more to send what was said. Somebody writing is left to it. */
+    private fun pressedAgain() = when {
+        !app.ai.config.value.ready || AssistDraft.typing.value -> Unit
+        voice.listening.value -> voice.finish()
+        // Sent, and on its way back in words: starting over would lose it.
+        voice.transcribing.value -> Unit
+        else -> listen()
     }
 
     /** Opened from what it found while following something: that is what the card shows. */

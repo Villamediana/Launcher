@@ -31,12 +31,19 @@ object ScreenGrab {
     /** This card was opened by the voice service (so the screen was asked for). */
     @Volatile var wasAsked = false
         private set
+    /** The last press found the card already in front. */
+    @Volatile private var again = false
 
     /** Opened some other way: nothing from an earlier press may be taken for this screen. */
     fun clear() { picture = null; words = null; pending = false; wasAsked = false }
-    fun reset() { picture = null; words = null; at = System.currentTimeMillis(); pending = true; wasAsked = true }
-    fun put(bitmap: Bitmap?) { picture = bitmap; pending = false }
-    fun putText(text: String?) { words = text?.takeIf { it.isNotBlank() } }
+    private fun reset() { picture = null; words = null; at = System.currentTimeMillis(); pending = true; wasAsked = true }
+    /**
+     * The assistant button. Pressed [again], with the card already in front, the screen behind it was
+     * handed over before: what comes now would be a picture of the card.
+     */
+    fun pressed(again: Boolean) { this.again = again; if (!again) reset() }
+    fun put(bitmap: Bitmap?) { if (again && !pending) return; picture = bitmap; pending = false }
+    fun putText(text: String?) { if (!again) words = text?.takeIf { it.isNotBlank() } }
 
     /** The latest grab, waiting a moment for one that is still on its way. */
     suspend fun latest(): Pair<Bitmap?, String?> {
@@ -77,7 +84,7 @@ class AuraSession(context: Context) : VoiceInteractionSession(context) {
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        ScreenGrab.reset()
+        ScreenGrab.pressed(again = (context.applicationContext as? com.aura.launcher.AuraApp)?.assistant?.screen != null)
         // Nothing will come when the person left "Use screenshot" off.
         if (showFlags and SHOW_WITH_SCREENSHOT == 0) ScreenGrab.put(null)
         val open = Intent(context, AssistActivity::class.java).putExtra(AssistActivity.EXTRA_VIA_SESSION, true)
