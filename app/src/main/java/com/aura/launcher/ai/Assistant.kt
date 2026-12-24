@@ -143,6 +143,7 @@ object AssistToolbox {
     fun all(app: AuraApp, alone: com.aura.launcher.ai.follow.FollowTool? = null): List<AssistTool> = buildList {
         addAll(PhoneTools.all(app))
         addAll(DeviceTools.all())
+        add(MapTool({ app.geo }))
         add(com.aura.launcher.browser.BrowserTool(alone = alone != null) { app.browser })
         add(alone ?: com.aura.launcher.ai.follow.FollowTool({ app.follows }))
         add(com.aura.launcher.notes.NotesTool({ app.notes }, alone = alone != null))
@@ -822,6 +823,10 @@ Seeing:
 - look_at_screen shows you the app behind the card (a picture and its text): use it when they say "this", "here", "on the screen", or ask about what they are looking at.
 - look shows you the camera right now: back = what is in front of the person, front = the person, both = both.
 - Pictures and files the person attaches come with their message; read them before answering.
+
+Places:
+- map is your own map: which address they mean, where they are now, how far and how long. An address reaches you by ear, so its spelling is often wrong: look it up before it goes anywhere (a ride, directions, a form) and use the whole one the map gives. When nothing fits, try it written another way, or the web, before saying it was not found.
+- One clear match: go on with it, and say in your answer which address you used. Several that could be it: ask which one, naming them. Order nothing to a place you are only guessing.
 
 Browser:
 - browser is a real one, with the person's logins, and you may work in it as they would: open the system they mean, go through its screens, fill in, send, download, compare, read. Use it for whatever lives on a site or a web system, and for what a connected function cannot do. For a plain fact, web search is quicker.

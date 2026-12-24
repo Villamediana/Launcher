@@ -27,9 +27,6 @@ data class Place(
     val lon: Double,
     /** Metres from wherever the search started, or null if it was not local. */
     val distanceM: Double? = null,
-    /** OpenStreetMap's opening_hours, as written there ("Mo-Fr 08:00-18:00"). */
-    val hours: String? = null,
-    val phone: String? = null,
 ) {
     val distanceText: String?
         get() = distanceM?.let {
@@ -60,13 +57,14 @@ enum class TravelMode(val profile: String) {
 /**
  * Places and routes, from OpenStreetMap's own public services.
  *
- * Nominatim for names and Project OSRM for routing, both chosen for the same
- * reason Open-Meteo was chosen for the weather: no account, no key, no signup
- * standing between the user and an answer. They are courtesy services, so this
+ * Photon for names (Nominatim, which was here before, knows only what is spelled
+ * right) and Project OSRM for routing, both chosen for the same reason Open-Meteo
+ * was chosen for the weather: no account, no key, no signup standing between the
+ * user and an answer. They are courtesy services, so this
  * asks for as little as it can — one request per question, a real User-Agent as
  * their policy requires, and results cached for the length of a conversation.
  */
-class Geo {
+class Geo(private val places: String = "https://photon.komoot.io") {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -88,11 +86,9 @@ class Geo {
     private val geocodeCache = ConcurrentHashMap<String, List<Place>>()
 
     /**
-     * Finds [query] by name.
-     *
-     * When [nearLat]/[nearLon] are given the search is biased towards that area
-     * and results come back with distances, which is what makes "a pharmacy" mean
-     * a pharmacy here rather than the most famous one on the continent.
+     * Finds an address or a place by name, the likeliest first: near
+     * [nearLat]/[nearLon] counts, and so does looking alike — what comes in was
+     * often heard, and "Domingo de Morais" has to find Domingos de Morais.
      */
     suspend fun search(
         query: String,
@@ -105,53 +101,18 @@ class Geo {
 
         runCatching {
             val url = buildString {
-                append("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&extratags=1")
-                append("&limit=").append(limit)
+                append(places).append("/api/?limit=").append(limit)
                 append("&q=").append(URLEncoder.encode(query, "UTF-8"))
-                if (nearLat != null && nearLon != null) {
-                    // A box roughly 40 km across, ordered by distance from the
-                    // middle of it. Nominatim will still look outside the box —
-                    // `bounded` would return nothing at all for a town with no
-                    // match, which is worse than a slightly distant one.
-                    val d = 0.18
-                    append("&viewbox=")
-                    append(num(nearLon - d)).append(',').append(num(nearLat + d)).append(',')
-                    append(num(nearLon + d)).append(',').append(num(nearLat - d))
-                }
+                // The neighbourhood is enough to go by; which house one is in is nobody's business.
+                if (nearLat != null && nearLon != null) append(String.format(Locale.US, "&lat=%.2f&lon=%.2f", nearLat, nearLon))
             }
-
-            val body = get(url)
-            val places = json.parseToJsonElement(body).jsonArray.mapNotNull { element ->
-                val o = element.jsonObject
-                val lat = o["lat"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: return@mapNotNull null
-                val lon = o["lon"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: return@mapNotNull null
-                val display = o["display_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                val short = o["name"]?.jsonPrimitive?.contentOrNull
-                    ?.takeIf { it.isNotBlank() }
-                    ?: display.substringBefore(',').ifBlank { "Unnamed place" }
-                val extra = (o["extratags"] as? kotlinx.serialization.json.JsonObject)
-                fun tag(vararg keys: String) = keys.firstNotNullOfOrNull { k -> extra?.get(k)?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } }
-                Place(
-                    name = short,
-                    detail = display.substringAfter(',').trim().take(120),
-                    lat = lat,
-                    lon = lon,
-                    hours = tag("opening_hours"),
-                    phone = tag("phone", "contact:phone", "contact:mobile"),
-                    distanceM = if (nearLat != null && nearLon != null) {
-                        distanceMetres(nearLat, nearLon, lat, lon)
-                    } else {
-                        null
-                    },
-                )
-            }.sortedBy { it.distanceM ?: 0.0 }
-
-            // Cheapest eviction there is, and the right one for a cache whose
-            // value is entirely in the current exchange: when it fills up, drop
-            // it and start again.
-            if (geocodeCache.size >= MAX_CACHED_LOOKUPS) geocodeCache.clear()
-            geocodeCache[key] = places
-            places
+            parsePlaces(get(url), nearLat, nearLon).also {
+                // Cheapest eviction there is, and the right one for a cache whose
+                // value is entirely in the current exchange: when it fills up, drop
+                // it and start again.
+                if (geocodeCache.size >= MAX_CACHED_LOOKUPS) geocodeCache.clear()
+                geocodeCache[key] = it
+            }
         }
     }
 
@@ -268,6 +229,23 @@ class Geo {
         private const val MAX_CACHED_LOOKUPS = 200
 
         private const val USER_AGENT = "AuraLauncher/1.0 (Android home screen assistant)"
+
+        internal fun parsePlaces(body: String, nearLat: Double? = null, nearLon: Double? = null): List<Place> =
+            Json.parseToJsonElement(body).jsonObject["features"]?.jsonArray.orEmpty().mapNotNull { f ->
+                val (lon, lat) = f.jsonObject["geometry"]?.jsonObject?.get("coordinates")?.jsonArray?.mapNotNull { it.jsonPrimitive.doubleOrNull }
+                    ?.takeIf { it.size >= 2 } ?: return@mapNotNull null
+                val p = f.jsonObject["properties"]?.jsonObject ?: return@mapNotNull null
+                fun of(key: String) = p[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                val street = of("street")?.let { s -> of("housenumber")?.let { "$s, $it" } ?: s }
+                val name = of("name") ?: street ?: return@mapNotNull null
+                Place(
+                    name = name,
+                    detail = listOfNotNull(street, of("district"), of("city") ?: of("county"), of("state")).filter { it != name }.distinct().joinToString(", "),
+                    lat = lat,
+                    lon = lon,
+                    distanceM = if (nearLat != null && nearLon != null) distanceMetres(nearLat, nearLon, lat, lon) else null,
+                )
+            }.distinctBy { it.name to it.detail }
 
         /**
          * Great-circle distance in metres.

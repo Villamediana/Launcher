@@ -292,6 +292,7 @@
     <string name="tool_timer">Timer: %1$s</string>
     <string name="tool_alarm">Alarm at %1$s</string>
     <string name="tool_directions">Directions to %1$s</string>
+    <string name="tool_map">Looking at the map</string>
     <string name="tool_dial">Calling %1$s</string>
     <string name="tool_send_text">Text in %1$s</string>
     <string name="tool_open_link">Opening the page</string>
