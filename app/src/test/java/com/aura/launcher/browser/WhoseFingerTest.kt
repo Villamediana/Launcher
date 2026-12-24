@@ -3,6 +3,8 @@ package com.aura.launcher.browser
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.webkit.PermissionRequest
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,7 +13,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.aura.launcher.ui.theme.AuraTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -21,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
-/** The assistant and the person touch the same page: the keyboard is for the person. */
+/** The assistant and the person touch the same page: the keyboard and the sound are for the person. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "pt-rBR")
 class WhoseFingerTest {
@@ -86,5 +90,43 @@ class WhoseFingerTest {
         assertTrue(refused)
         ui { hub.release() }
         assertFalse(refused)
+    }
+
+    @Test fun aTouchedPagePlaysOnByItselfAndTheNextSiteStartsQuiet() {
+        val hub = ui { BrowserHub(rule.activity, CoroutineScope(Dispatchers.Main)) }
+        val tab = ui { hub.open("https://musica.com/a") }
+        rule.setContent { AuraTheme { PageView(hub, tab) } }
+        rule.waitForIdle()
+        val view: WebView = tab.view!!
+        assertTrue(view.settings.mediaPlaybackRequiresUserGesture)
+        finger(view.parent as View)
+        assertFalse(view.settings.mediaPlaybackRequiresUserGesture)
+        ui { TabClient(hub, tab).onPageStarted(view, "https://musica.com/b", null) }
+        assertFalse(view.settings.mediaPlaybackRequiresUserGesture)
+        ui { TabClient(hub, tab).onPageStarted(view, "https://jornal.com", null) }
+        assertTrue(view.settings.mediaPlaybackRequiresUserGesture)
+        finger(view.parent as View)
+        ui { hub.go(tab, "outro.com") }
+        assertTrue(view.settings.mediaPlaybackRequiresUserGesture)
+    }
+
+    @Test fun protectedSongsPlayWithoutAskingAndTheMicrophoneStillAsks() {
+        class Asked(private vararg val what: String) : PermissionRequest() {
+            var got: List<String>? = null
+            var denied = false
+            override fun getOrigin() = android.net.Uri.parse("https://open.spotify.com")
+            override fun getResources() = arrayOf(*what)
+            override fun grant(resources: Array<out String>) { got = resources.toList() }
+            override fun deny() { denied = true }
+        }
+        val hub = ui { BrowserHub(rule.activity, CoroutineScope(Dispatchers.Main)) }
+        val chrome = ui { TabChrome(hub, hub.open("https://open.spotify.com")) }
+        val song = Asked(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)
+        ui { chrome.onPermissionRequest(song) }
+        assertEquals(listOf(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID), song.got)
+        val microphone = Asked(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+        ui { chrome.onPermissionRequest(microphone) }
+        assertNull(microphone.got)
+        assertTrue(microphone.denied)
     }
 }

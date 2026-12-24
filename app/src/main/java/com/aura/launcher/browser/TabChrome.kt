@@ -48,6 +48,8 @@ internal class TabChrome(private val hub: BrowserHub, private val tab: Tab) : We
     }
 
     override fun onPermissionRequest(request: PermissionRequest) {
+        // Protected songs and films (Spotify and the like). A browser plays them without asking.
+        if (request.resources.all { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }) return request.grant(request.resources)
         val by = hub.window ?: return request.deny()
         val asked = request.resources.filter { it in DEVICES }
         if (asked.isEmpty()) return request.deny()

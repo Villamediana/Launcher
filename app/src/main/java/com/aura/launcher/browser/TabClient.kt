@@ -47,7 +47,10 @@ internal class TabClient(private val hub: BrowserHub, private val tab: Tab) : We
     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
         tab.loading = true
         tab.trouble = null
-        if (url != "about:blank" && Address.host(url) != Address.host(tab.url)) tab.icon = null
+        if (url != "about:blank" && Address.host(url) != Address.host(tab.url)) {
+            tab.icon = null
+            hub.quieten(tab)
+        }
         if (url != "about:blank") tab.url = url
     }
 
