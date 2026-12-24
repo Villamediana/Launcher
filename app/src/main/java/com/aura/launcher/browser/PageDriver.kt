@@ -108,8 +108,25 @@ class PageDriver(private val context: Context) {
      * instead of one, or a file where a page was expected.
      */
     suspend fun arrive(tab: Tab, before: Int) {
-        withTimeoutOrNull(ARRIVE_LIMIT_MS) { while (tab.arrivals == before && tab.trouble == null && tab.news.isEmpty()) delay(20) }
+        var toldAt = 0L
+        withTimeoutOrNull(ARRIVE_LIMIT_MS) {
+            while (tab.trouble == null) {
+                // A page left open goes on living until the next one is there: it changes its own
+                // address, says things. None of that is the page that was asked for.
+                if (tab.arrivals != before && !stillThere(tab)) return@withTimeoutOrNull
+                if (tab.news.isNotEmpty()) {
+                    if (toldAt == 0L) toldAt = SystemClock.uptimeMillis()
+                    if (SystemClock.uptimeMillis() - toldAt > NEWS_MS) return@withTimeoutOrNull
+                }
+                delay(20)
+            }
+        }
     }
+
+    /** Marks the page in [view] as the one being left, for [arrive]. */
+    fun leave(view: WebView) = view.evaluateJavascript("window[$LEFT]=1", null)
+
+    private suspend fun stillThere(tab: Tab) = tab.view?.eval("window[$LEFT]?'old':''") == "old"
 
     /** The page once it is still, as words. Follows it through redirects. */
     suspend fun page(tab: Tab, budget: Int = PAGE_BUDGET): PageNow? = withTimeoutOrNull(ARRIVE_LIMIT_MS) {
@@ -227,6 +244,9 @@ class PageDriver(private val context: Context) {
         const val RUN_LIMIT_MS = 60_000L
         private const val EVAL_LIMIT_MS = 10_000L
         private const val ARRIVE_LIMIT_MS = 25_000L
+        /** A file in place of a page is told, and no page comes. A page that does come is here sooner than this. */
+        private const val NEWS_MS = 2_500L
+        private const val LEFT = "Symbol.for('launcher.left')"
         private const val TAP_MS = 55L
         private const val DRAG_STEPS = 14
         private val MODIFIERS = mapOf(

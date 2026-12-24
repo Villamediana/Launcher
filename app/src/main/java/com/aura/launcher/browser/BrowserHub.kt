@@ -134,9 +134,14 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
         tab.title = ""
         tab.trouble = null
         tab.asleep = null
-        val had = tab.view != null
+        val had = tab.view
         val view = wake(tab)
-        if (had) view.loadUrl(url)
+        if (had != null) {
+            // To another place on the same page there is no page to leave.
+            val within = '#' in url && url.substringBefore('#') == had.url?.substringBefore('#')
+            if (!within) driver.leave(view)
+            view.loadUrl(url)
+        }
     }
 
     fun reload(tab: Tab) {

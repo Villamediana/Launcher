@@ -8,7 +8,7 @@
   const S = window[KEY] || (window[KEY] = {
     refs: new Map(), numbers: new WeakMap(), next: 1, runs: {},
     /** When this page began to leave for another, and what it is still asking its server for. */
-    leaving: 0, asking: new Set(),
+    leaving: 0, asking: new Set(), since: Date.now(),
     peek(id) {
       const r = this.runs[id];
       if (!r) return null;
@@ -532,6 +532,10 @@
     // On its way to another page: this one ends under us, and the next is the one to read.
     while (S.leaving && Date.now() - S.leaving < 12000) await sleep(50);
     S.leaving = 0;
+    // Just opened and nothing on it: not the page yet. Many sites first send an empty one that checks who is
+    // coming and then opens itself again; whatever was asked of it in between would be lost.
+    const bare = () => !document.body || !/\S/.test(document.body.innerText) && ![...document.body.querySelectorAll('img, svg, canvas, video, iframe, input, button')].some(seen);
+    while (bare() && Date.now() - S.since < 9000) await sleep(80);
     // A request asked just now is part of what was done; one that hangs for ever (a chat, a feed) is not.
     const waiting = () => [...S.asking].some((t) => Date.now() - t.at < 3000);
     while (document.readyState === 'loading' && Date.now() < until) await sleep(50);
