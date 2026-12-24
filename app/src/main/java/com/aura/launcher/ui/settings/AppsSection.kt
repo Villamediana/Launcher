@@ -3,6 +3,8 @@ package com.aura.launcher.ui.settings
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -25,5 +27,7 @@ internal fun AppsSettings() {
 }
 
 private fun iconOf(own: OwnApp) = when (own) {
+    OwnApp.NOTES -> Icons.AutoMirrored.Rounded.Notes
+    OwnApp.LISTS -> Icons.Rounded.Checklist
     OwnApp.BROWSER -> Icons.Rounded.Public
 }

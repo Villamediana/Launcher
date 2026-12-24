@@ -77,6 +77,12 @@ class AuraApp : Application() {
         com.aura.launcher.ai.memory.MemoryGraph(java.io.File(filesDir, "memory/graph.json"), com.aura.launcher.ai.VaultSealer)
     }
 
+    /** The person's notes and lists. */
+    val notes: com.aura.launcher.notes.Notes by lazy { com.aura.launcher.notes.Notes(java.io.File(filesDir, "notes.json"), scope) }
+
+    /** The one on the screen, while its page is there. */
+    var openNote: (() -> Int?)? = null
+
     private val browserMade = lazy {
         com.aura.launcher.browser.BrowserHub(this, scope).also { hub ->
             // The assistant is done: the tab it was working in may rest.

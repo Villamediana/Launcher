@@ -10,7 +10,7 @@
         <item name="android:windowActivityTransitions">true</item>
     </style>
 
-    <!-- The browser: a window of its own, not a pane over the wallpaper. -->
+    <!-- The launcher's own apps: windows of their own, not panes over the wallpaper. -->
     <style name="Theme.Aura.Browser" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/ic_launcher_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

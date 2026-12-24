@@ -147,6 +147,36 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".notes.NotesActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_notes"
+            android:label="@string/notes_title"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.villamediana.launcher.notes"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:theme="@style/Theme.Aura.Browser">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".notes.ListsActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_lists"
+            android:label="@string/lists_title"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.villamediana.launcher.lists"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
+            android:theme="@style/Theme.Aura.Browser">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!--
           The assistant. Handling ASSIST is what makes the launcher selectable
           as the phone's digital assistant (Default apps › Digital assistant);

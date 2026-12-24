@@ -218,7 +218,7 @@
     <string name="ob_perms_allow">Permitir</string>
     <string name="ob_perms_note">Abre la página de Android ya en el interruptor de Launcher: actívalo y vuelve.</string>
     <string name="world_apps">Apps</string>
-    <string name="world_apps_hint">El navegador</string>
+    <string name="world_apps_hint">Notas, listas y navegador</string>
     <string name="world_tela">Apariencia</string>
     <string name="world_tela_hint">Tema y fondo de pantalla</string>
     <string name="world_widgets_hint">Lo que aparece en la pantalla de inicio</string>
@@ -411,4 +411,29 @@
     <string name="follow_looking">mirando ahora…</string>
     <string name="follow_what">Qué mirar</string>
     <string name="follow_when">Cada cuánto</string>
+
+    <!-- Notes and lists. -->
+    <string name="notes_title">Notas</string>
+    <string name="lists_title">Listas</string>
+    <string name="notes_new">Nueva nota</string>
+    <string name="lists_new">Nueva lista</string>
+    <string name="notes_none">Ninguna nota</string>
+    <string name="lists_none">Ninguna lista</string>
+    <string name="notes_nothing">Nada encontrado</string>
+    <string name="notes_name">Título</string>
+    <string name="notes_write">Escribe…</string>
+    <string name="lists_add">Agregar</string>
+    <string name="lists_done">Hechos · %1$d</string>
+    <string name="lists_untick">Desmarcar todo</string>
+    <string name="lists_clear">Quitar los hechos</string>
+    <string name="lists_drop_item">Quitar</string>
+    <string name="lists_more">%1$d más</string>
+    <string name="notes_delete">Eliminar</string>
+    <string name="notes_deleted">Eliminada: %1$s</string>
+    <string name="notes_step_save">Guardando: %1$s</string>
+    <string name="notes_step_change">Cambiando: %1$s</string>
+    <string name="notes_step_find">Buscando en las notas</string>
+    <string name="notes_step_show">Abriendo: %1$s</string>
+    <string name="notes_step_delete">Eliminando: %1$s</string>
+    <string name="notes_step_restore">Recuperando: %1$s</string>
 </resources>

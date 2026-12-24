@@ -320,6 +320,36 @@ class ScreenShots {
         "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray())
     }
 
+    // -- notes and lists -----------------------------------------------------
+
+    private fun sampleNotes(): Pair<Int, Int> {
+        val n = app.notes
+        n.add("Encanador", "Seu João, indicado pela Ana. Cobra 150 a visita e só atende de manhã. (11) 9…")
+        val note = n.add("Presentes de Natal", "Ana: livro de receitas\nPai: camisa azul, tamanho G\nBia: ainda não sei, perguntar pra mãe dela\n\nComprar até dia 23.")
+        n.add(text = "Ideia: trocar a mesa do escritório de lugar\nmedir a parede da janela antes")
+        n.add("Mala da praia", items = listOf("Sunga", "Protetor solar", "Chinelo", "Livro")).let { l -> n.change(l.id) { it.tick(setOf(1, 2, 3, 4), true) } }
+        val list = n.add("Compras", items = listOf("Leite", "Pão de forma", "Café em grãos", "Tomate", "Queijo minas", "Papel toalha", "Banana", "Sabão em pó", "Azeite", "Ovos")).id
+        n.change(list) { it.tick(setOf(2, 5), true) }
+        return note.id to list
+    }
+
+    private fun notes(mode: ThemeMode, name: String, lists: Boolean, page: Boolean) {
+        rule.mainClock.autoAdvance = false
+        val (note, list) = sampleNotes()
+        rule.setContent {
+            AuraTheme(mode = mode) { com.aura.launcher.notes.NotesScreen(app.notes, lists, if (!page) null else if (lists) list else note, {}, {}, {}) }
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        save(name)
+    }
+
+    @Test fun notesShelf() = notes(ThemeMode.PAPER, "50_notas", lists = false, page = false)
+    @Test fun notesPage() = notes(ThemeMode.LIGHT, "51_nota_aberta", lists = false, page = true)
+    @Test fun listsShelf() = notes(ThemeMode.PAPER, "52_listas", lists = true, page = false)
+    @Test fun listsPage() = notes(ThemeMode.PAPER, "53_lista_aberta", lists = true, page = true)
+    @Test fun listsPageDark() = notes(ThemeMode.DARK, "54_lista_aberta_escuro", lists = true, page = true)
+    @Test fun appsPage() = page(ThemeMode.PAPER, "55_ajustes_apps", "Apps")
+
     // -- the browser ---------------------------------------------------------
 
     private fun browser(mode: ThemeMode, name: String, url: String? = null, act: () -> Unit = {}) {

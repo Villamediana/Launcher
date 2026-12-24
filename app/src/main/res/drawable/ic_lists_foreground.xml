@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Two things to do, one of them ticked. -->
+    <path
+        android:pathData="M42,37 a6,6 0 1,1 0,12 a6,6 0 1,1 0,-12 z M42,59 a6,6 0 1,1 0,12 a6,6 0 1,1 0,-12 z"
+        android:strokeWidth="3"
+        android:strokeColor="#2A2620" />
+    <path
+        android:pathData="M39.4,43.2 l1.9,1.9 l3.4,-3.8"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeColor="#C2703F" />
+    <path
+        android:pathData="M55,43 h18 M55,65 h18"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeColor="#2A2620" />
+</vector>

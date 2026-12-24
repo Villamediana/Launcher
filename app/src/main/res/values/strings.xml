@@ -242,7 +242,7 @@
     <string name="ob_perms_allow">Allow</string>
     <string name="ob_perms_note">Opens Android\'s page right at Launcher\'s switch: turn it on and come back.</string>
     <string name="world_apps">Apps</string>
-    <string name="world_apps_hint">The browser</string>
+    <string name="world_apps_hint">Notes, lists and the browser</string>
     <string name="world_tela">Appearance</string>
     <string name="world_tela_hint">Theme and wallpaper</string>
     <string name="world_widgets_hint">What shows on the home screen</string>
@@ -435,4 +435,29 @@
     <string name="follow_looking">looking now…</string>
     <string name="follow_what">What to look for</string>
     <string name="follow_when">How often</string>
+
+    <!-- Notes and lists. -->
+    <string name="notes_title">Notes</string>
+    <string name="lists_title">Lists</string>
+    <string name="notes_new">New note</string>
+    <string name="lists_new">New list</string>
+    <string name="notes_none">No notes</string>
+    <string name="lists_none">No lists</string>
+    <string name="notes_nothing">Nothing found</string>
+    <string name="notes_name">Title</string>
+    <string name="notes_write">Write…</string>
+    <string name="lists_add">Add</string>
+    <string name="lists_done">Done · %1$d</string>
+    <string name="lists_untick">Untick everything</string>
+    <string name="lists_clear">Remove what is done</string>
+    <string name="lists_drop_item">Remove</string>
+    <string name="lists_more">%1$d more</string>
+    <string name="notes_delete">Delete</string>
+    <string name="notes_deleted">Deleted: %1$s</string>
+    <string name="notes_step_save">Saving: %1$s</string>
+    <string name="notes_step_change">Changing: %1$s</string>
+    <string name="notes_step_find">Looking in the notes</string>
+    <string name="notes_step_show">Opening: %1$s</string>
+    <string name="notes_step_delete">Deleting: %1$s</string>
+    <string name="notes_step_restore">Bringing back: %1$s</string>
 </resources>

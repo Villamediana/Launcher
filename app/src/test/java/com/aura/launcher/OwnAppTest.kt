@@ -40,6 +40,7 @@ class OwnAppTest {
     }
 
     @Test fun opensFromSettings() {
+        assertTrue(OwnApp.has(com.aura.launcher.notes.ListsActivity::class.java.name))
         val app: AuraApp = ApplicationProvider.getApplicationContext()
         rule.setContent { AuraTheme { SettingsScreen(app, Settings(onboarded = true, language = AppLanguage.PORTUGUESE), onClose = {}) } }
         rule.onNodeWithText("Apps").performClick()

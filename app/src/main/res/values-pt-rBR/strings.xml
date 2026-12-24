@@ -218,7 +218,7 @@
     <string name="ob_perms_allow">Permitir</string>
     <string name="ob_perms_note">Abre a página do Android já na chave do Launcher: ligue e volte.</string>
     <string name="world_apps">Apps</string>
-    <string name="world_apps_hint">O navegador</string>
+    <string name="world_apps_hint">Notas, listas e navegador</string>
     <string name="world_tela">Aparência</string>
     <string name="world_tela_hint">Tema e papel de parede</string>
     <string name="world_widgets_hint">O que aparece na tela inicial</string>
@@ -411,4 +411,29 @@
     <string name="follow_looking">olhando agora…</string>
     <string name="follow_what">O que olhar</string>
     <string name="follow_when">De quanto em quanto tempo</string>
+
+    <!-- Notes and lists. -->
+    <string name="notes_title">Notas</string>
+    <string name="lists_title">Listas</string>
+    <string name="notes_new">Nova nota</string>
+    <string name="lists_new">Nova lista</string>
+    <string name="notes_none">Nenhuma nota</string>
+    <string name="lists_none">Nenhuma lista</string>
+    <string name="notes_nothing">Nada encontrado</string>
+    <string name="notes_name">Título</string>
+    <string name="notes_write">Escreva…</string>
+    <string name="lists_add">Adicionar</string>
+    <string name="lists_done">Feitos · %1$d</string>
+    <string name="lists_untick">Desmarcar tudo</string>
+    <string name="lists_clear">Tirar os feitos</string>
+    <string name="lists_drop_item">Tirar</string>
+    <string name="lists_more">Mais %1$d</string>
+    <string name="notes_delete">Apagar</string>
+    <string name="notes_deleted">Apagada: %1$s</string>
+    <string name="notes_step_save">Salvando: %1$s</string>
+    <string name="notes_step_change">Mudando: %1$s</string>
+    <string name="notes_step_find">Procurando nas notas</string>
+    <string name="notes_step_show">Abrindo: %1$s</string>
+    <string name="notes_step_delete">Apagando: %1$s</string>
+    <string name="notes_step_restore">Recuperando: %1$s</string>
 </resources>

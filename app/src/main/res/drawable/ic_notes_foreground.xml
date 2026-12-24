@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- A sheet of paper in the same ink as the launcher's tiles, one line of it warm. -->
+    <path
+        android:pathData="M40,33 h28 a4,4 0 0,1 4,4 v34 a4,4 0 0,1 -4,4 h-28 a4,4 0 0,1 -4,-4 v-34 a4,4 0 0,1 4,-4 z"
+        android:strokeWidth="3.4"
+        android:strokeColor="#2A2620" />
+    <path
+        android:pathData="M44,45 h20"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeColor="#C2703F" />
+    <path
+        android:pathData="M44,54 h20 M44,63 h12"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeAlpha="0.6"
+        android:strokeColor="#2A2620" />
+</vector>
