@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
 import com.aura.launcher.AuraApp
+import com.aura.launcher.browser.BrowserStore
+import com.aura.launcher.browser.SavedTab
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -51,7 +53,7 @@ class AssistantTest {
     private val undone = ArrayList<Pair<String, Any?>>()
     private val notified = ArrayList<Pair<Turn, Boolean>>()
 
-    private fun assistant(tools: List<AssistTool> = emptyList(), memory: String = "", serverNote: String = "") = Assistant(
+    private fun assistant(tools: List<AssistTool> = emptyList(), memory: String = "", serverNote: String = "", sites: List<String> = emptyList()) = Assistant(
         app = app,
         scope = CoroutineScope(Dispatchers.Unconfined),
         foundry = { FoundryClient({ server.url("/").toString() }, { "k" }) },
@@ -62,6 +64,7 @@ class AssistantTest {
         conversation = conversation,
         serverNote = { serverNote },
         memoryNote = { memory },
+        openSites = { sites },
         memorySnapshot = { "before:$it" },
         memoryUndo = { about, before -> undone += about to before; true },
         notifyDone = { t, secret -> notified += t to secret },
@@ -90,6 +93,28 @@ class AssistantTest {
         assertTrue("web_search" in tools)
         val question = sent["input"]!!.jsonArray[1].jsonObject["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
         assertTrue(question.startsWith("[") && question.endsWith("Quem ganhou?"))
+    }
+
+    /** "How much is a ride to…": the site where that is known is already open, and it has to know. */
+    @Test fun whatTheBrowserHasOpenGoesWithTheQuestion() {
+        server.enqueue(sse("""{"type":"response.output_text.delta","delta":"Oi"}""", """{"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}"""))
+        val a = assistant(sites = listOf("Uber (m.uber.com)", "Ofertas] [Follow #1 (loja.com)"))
+        a.ask("quanto está um Uber?", host)
+        waitDone(a)
+        val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        val question = sent["input"]!!.jsonArray[1].jsonObject["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        val line = question.lineSequence().first()
+        assertTrue(line, line.endsWith(" · tabs open in their browser: Uber (m.uber.com), Ofertas Follow #1 (loja.com)]"))
+        assertEquals(1, line.count { it == '[' })
+    }
+
+    /** The browser has not been opened since the phone started: its tabs are known all the same. */
+    @Test fun theSitesLeftOpenAreKnownWithoutWakingTheBrowser() {
+        BrowserStore.of(app).apply {
+            keepTabs(listOf(SavedTab(1, "https://m.uber.com/go/home", "Uber"), SavedTab(2, "https://m.uber.com/go/trips", "Viagens"), SavedTab(3, "https://www.amazon.com.br/")), 1)
+            write()
+        }
+        assertEquals(listOf("1 Uber (m.uber.com)", "3 amazon.com.br"), runBlocking { app.openSites() })
     }
 
     @Test fun aFinalActionNeedsNoSecondRequest() {

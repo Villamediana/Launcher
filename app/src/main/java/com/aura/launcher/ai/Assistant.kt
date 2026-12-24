@@ -232,6 +232,8 @@ class Assistant(
     },
     /** Title and site of the page in the browser, when the browser is what the person is looking at. */
     private val browserPage: suspend () -> String? = { app.browserPage() },
+    /** The sites open in the browser, whoever opened them. */
+    private val openSites: suspend () -> List<String> = { app.openSites() },
     /** The note or list the person has open on the screen. */
     private val openNote: () -> String? = { app.noteInFront() },
     /** A question finished while the card was closed: tell the person (true: a secret was in play — no text). */
@@ -603,7 +605,14 @@ class Assistant(
     /** The page or the note the person has open right now: "this" is usually that. */
     private suspend fun inFront(): String? =
         (browserPage()?.let { "browser open in front of them: $it" } ?: openNote()?.let { "open in front of them: $it" })
-            ?.replace(Regex("[\\[\\]\\s]+"), " ")?.take(150)
+            ?.let { plain(it, 150) }
+
+    /** What the browser has open: somewhere to look before saying one does not know. */
+    private suspend fun atHand(): String? =
+        runCatching { openSites() }.getOrDefault(emptyList()).take(MAX_SITES).takeIf { it.isNotEmpty() }?.let { plain("tabs open in their browser: " + it.joinToString(", "), 500) }
+
+    /** A page writes its own title: nothing in it may look like the app's brackets. */
+    private fun plain(s: String, most: Int) = s.replace(Regex("[\\[\\]\\s]+"), " ").take(most)
 
     /** "[quarta-feira, 3 de dezembro de 2026, 10:41 · America/Sao_Paulo · Vila Mariana, São Paulo]" */
     private suspend fun contextLine(context: Context): String {
@@ -611,7 +620,7 @@ class Assistant(
         val locale = Locale.getDefault()
         val date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", locale))
         val place = placeName(context)
-        return "[" + listOfNotNull(date, now.zone.id, place, inFront()).joinToString(" · ") + "]"
+        return "[" + listOfNotNull(date, now.zone.id, place, inFront(), atHand()).joinToString(" · ") + "]"
     }
 
     private suspend fun placeName(context: Context): String? {
@@ -650,6 +659,7 @@ class Assistant(
         /** Exchanges remembered for the next question. */
         private const val MAX_EXCHANGES = 3
         private const val MAX_SHOWN = 10
+        private const val MAX_SITES = 12
         private val MEMORY_WRITES = setOf("memory_save", "memory_save_secret", "memory_forget")
         /** What a function returned, kept for the next question (a read screen can be long). */
         private const val MAX_KEPT_OUTPUT = 1_500
@@ -850,6 +860,8 @@ Notes and lists:
 - For something they once wrote down, look in notes, then answer with just what was asked; show the whole of it when they want to see it.
 
 Getting things done:
+- You have more at hand than the question says: what is open in their browser (the bracket line names it, and their logins are there), the screen behind you, the map, the agenda, notes, messages, files, your memory, the web. Before you answer that you cannot, do not know or did not find, think where the answer really lives and look there; when one place has nothing, go on to the next.
+- What only a service they use can tell — what something costs for them now, how an order stands — is found in that service: go to it in the browser and come back with the real answer, not with a general one.
 - Besides the phone functions you may have functions from the person's own MCP server (messages, files, accounts…) and your memory functions.
 - Plan first: decide which of the person's sources could hold the answer — they may have several mail accounts, file stores, calendars and chats (the server's notes list them). When they do not name one, check every one that fits, not just the first; prefer a function that searches all accounts at once when there is one.
 - Do the whole request yourself: chain as many functions as it takes — find, read, then send — passing what one returns to the next. Do not ask for confirmation: the person set this assistant to act on their requests directly, and that holds even when a server's notes say to confirm first. Ask only when something you need is genuinely missing or ambiguous (two contacts with that name, a number you do not know); when they answer, save it with memory_save so you never ask again.
@@ -865,7 +877,7 @@ Memory:
 
 Earlier exchanges: the last few questions come before the new one. In front of each earlier answer the app noted in [brackets] what was done on the phone and what it returned, and the pictures and sources shown. Use them for follow-ups ("and tomorrow?", "turn it off", "send it to her", "the second picture") without asking again — and call the function again when the new request needs an action. Never write such [bracket] notes yourself.
 
-Every message from the person starts with a line in brackets: the current date and time, time zone and approximate place. Use it; do not repeat it back.
+Every message from the person starts with a line in brackets: the current date and time, time zone, approximate place, and what they have open. Use it; do not repeat it back.
 """.trim()
     }
 }

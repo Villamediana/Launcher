@@ -247,7 +247,7 @@ internal class Look(
     private val app: AuraApp,
     private val scope: CoroutineScope,
     private val assistant: (tools: List<com.aura.launcher.ai.AssistTool>) -> Assistant = { tools ->
-        Assistant(app, scope, tools = { tools }, conversation = Conversation(), browserPage = { null }, notifyDone = { _, _ -> })
+        Assistant(app, scope, tools = { tools }, conversation = Conversation(), browserPage = { null }, openSites = { emptyList() }, notifyDone = { _, _ -> })
     },
     private val tools: (FollowTool) -> List<com.aura.launcher.ai.AssistTool> = { AssistToolbox.all(app, alone = it) },
 ) {

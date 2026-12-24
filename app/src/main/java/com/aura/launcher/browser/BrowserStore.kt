@@ -134,10 +134,12 @@ class BrowserStore(private val dir: File, private val clock: () -> Long = System
 
     fun icon(url: String): Bitmap? = iconFile(url).takeIf { it.isFile }?.let { runCatching { BitmapFactory.decodeFile(it.path) }.getOrNull() }
 
-    private companion object {
-        const val TAG = "BrowserStore"
-        const val MAX_SITES = 500
-        const val ICON_KEEP_MS = 7L * 24 * 60 * 60 * 1000
-        const val ICON_GOOD_PX = 48
+    companion object {
+        fun of(context: android.content.Context) = BrowserStore(File(context.filesDir, "browser"))
+
+        private const val TAG = "BrowserStore"
+        private const val MAX_SITES = 500
+        private const val ICON_KEEP_MS = 7L * 24 * 60 * 60 * 1000
+        private const val ICON_GOOD_PX = 48
     }
 }

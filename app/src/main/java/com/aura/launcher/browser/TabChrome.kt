@@ -62,7 +62,8 @@ internal class TabChrome(private val hub: BrowserHub, private val tab: Tab) : We
     }
 
     override fun onGeolocationPermissionsShowPrompt(origin: String, answer: GeolocationPermissions.Callback) {
-        val by = hub.window ?: return answer.invoke(origin, false, false)
+        val by = hub.window
+        if (by == null) { tab.tell("the page asked where the person is and was not told; write the address in it yourself"); return answer.invoke(origin, false, false) }
         val res = by.activity.resources
         by.ask(res.getString(R.string.browser_allow, Address.host(origin), res.getString(R.string.browser_location))) { yes ->
             if (!yes) answer.invoke(origin, false, false)

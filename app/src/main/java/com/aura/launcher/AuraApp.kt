@@ -107,6 +107,19 @@ class AuraApp : Application() {
         }
     }
 
+    /**
+     * The sites open in the browser, each with its tab's number, the ones used last first.
+     * Known without waking the browser: it keeps its tabs written down.
+     */
+    suspend fun openSites(): List<String> {
+        class Open(val number: Int, val title: String, val url: String, val usedAt: Long)
+        val open = if (browserMade.isInitialized()) withContext(Dispatchers.Main.immediate) { browser.tabs.mapIndexed { i, t -> Open(i + 1, t.title, t.url, t.usedAt) } }
+        else withContext(Dispatchers.IO) { com.aura.launcher.browser.BrowserStore.of(this@AuraApp).saved.tabs.mapIndexed { i, t -> Open(i + 1, t.title, t.url, 0) } }
+        return open.filter { com.aura.launcher.browser.Address.isWeb(it.url) }.sortedByDescending { it.usedAt }
+            .distinctBy { com.aura.launcher.browser.Address.site(it.url) }
+            .map { t -> "${t.number} " + com.aura.launcher.browser.Address.host(t.url).let { if (t.title.isBlank()) it else "${t.title.take(30)} ($it)" } }
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (browserMade.isInitialized()) browser.trim(level)

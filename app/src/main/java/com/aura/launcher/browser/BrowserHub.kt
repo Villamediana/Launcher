@@ -26,7 +26,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** What a page may ask of whoever is looking at it. */
 interface BrowserWindow {
@@ -60,7 +59,7 @@ interface BrowserWindow {
  */
 class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
 
-    val store = BrowserStore(File(app.filesDir, "browser"))
+    val store = BrowserStore.of(app)
     val driver = PageDriver(app)
     private val backstage = Backstage(app)
     internal val downloads = Downloads(this, app, scope, driver)
