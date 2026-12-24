@@ -42,7 +42,7 @@ class BrowserTool(private val browser: () -> BrowserHub) : AssistTool {
         JsonObject(mapOf(
             "doing" to text("What you are doing now, two to five words in the person's language, shown to them as a step"),
             "url" to text("Go to this address first (or words to search on Google)"),
-            "tab" to text("Which tab: its number, or \"new\". Default: the one in use"),
+            "tab" to text("Which tab: its number, or \"new\" (two pages at once, or one to leave as it is). Default: with a url, the tab where that site is already open; without, the one in use"),
             "script" to text("JavaScript to run in the page (the body of an async function)"),
             "look" to flag("true to also get a picture of the screen"),
             "yes" to flag("true to answer yes to the page's own \"are you sure?\" boxes during this script"),
@@ -104,15 +104,11 @@ class BrowserTool(private val browser: () -> BrowserHub) : AssistTool {
     }
 
     private fun tabFor(which: String?, url: String?): Tab? = when {
-        which == "new" -> lend()
+        which == "new" -> hub.lend()
         which != null -> which.filter { it.isDigit() }.toIntOrNull()?.let { hub.tabs.getOrNull(it - 1) }
-        hub.driven != null -> hub.driven
-        // Somewhere new: never over a page the person left open, which may have half a form in it.
-        url != null -> hub.current?.takeIf { it.blank || it.lent } ?: hub.tabs.firstOrNull { it.lent } ?: lend()
-        else -> hub.current ?: lend()
+        url != null -> hub.tabFor(Address.of(url))
+        else -> hub.driven ?: hub.current ?: hub.lend()
     }
-
-    private fun lend(): Tab = hub.open().also { it.lent = true }
 
     private fun tabsLine() = "Tabs: " + hub.tabs.mapIndexed { i, t ->
         "${i + 1}${if (t === (hub.driven ?: hub.current)) "*" else ""} ${cut(t.name.ifBlank { "(empty)" }, 40)}"

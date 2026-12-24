@@ -91,6 +91,34 @@ class BrowserToolTest {
         assertNull(hub.current)
     }
 
+    @Test fun aSiteAlreadyOpenIsUsedWhereItIs() {
+        val hub = BrowserHub(context, CoroutineScope(Dispatchers.Main))
+        val amazon = hub.open("https://www.amazon.com.br/"); val funds = hub.open("https://investidor10.com.br/carteiras/1")
+        assertSame(amazon, hub.tabFor("https://amazon.com.br/gp/css/order-history"))
+        hub.drive(amazon)
+        // The next site of the same task: its own tab too, and Amazon stays on Amazon.
+        assertSame(funds, hub.tabFor("https://investidor10.com.br/"))
+        val other = hub.tabFor("https://mercadolivre.com.br")
+        assertTrue(other !== amazon && other !== funds && other.lent)
+        // One it opened for itself goes on to the next site.
+        hub.go(other, "https://mercadolivre.com.br"); hub.drive(other)
+        assertSame(other, hub.tabFor("https://kabum.com.br"))
+        assertEquals(3, hub.tabs.size)
+        hub.release()
+    }
+
+    @Test fun ofTwoTabsOnASiteTheOneInUseThenTheSamePage() {
+        val hub = BrowserHub(context, CoroutineScope(Dispatchers.Main))
+        val orders = hub.open("https://www.amazon.com.br/orders?p=1"); val cart = hub.open("https://www.amazon.com.br/cart")
+        hub.open("https://g1.globo.com")
+        assertSame(orders, hub.tabFor("https://www.amazon.com.br/orders"))
+        hub.select(cart)
+        assertSame(cart, hub.tabFor("https://www.amazon.com.br/help"))
+        hub.drive(cart)
+        assertSame(cart, hub.tabFor("https://www.amazon.com.br/orders"))
+        hub.release()
+    }
+
     @Test fun onlyAFewPagesStayAwake() {
         val hub = BrowserHub(context, CoroutineScope(Dispatchers.Main))
         val tabs = (1..7).map { hub.open("https://s$it.com").also { t -> hub.wake(t); Thread.sleep(2) } }

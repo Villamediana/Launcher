@@ -27,6 +27,14 @@ class AddressTest {
         assertEquals("https://x.com/a?zipcode=1", Address.tidy("https://x.com/a?zipcode=1"))
     }
 
+    @Test fun aSiteIsItsMachineAndPort() {
+        val amazon = Address.site("https://www.amazon.com.br/gp/css/order-history?ref=x#top")
+        listOf("https://amazon.com.br", "http://m.amazon.com.br/", "https://WWW.Amazon.com.br:443/ap").forEach { assertEquals(amazon, Address.site(it)) }
+        assertFalse(amazon == Address.site("https://amazon.com"))
+        assertFalse(Address.site("https://mail.google.com") == Address.site("https://drive.google.com"))
+        assertFalse(Address.site("http://192.168.0.9:4801") == Address.site("http://192.168.0.9:8100/docs"))
+    }
+
     @Test fun onesOwnMachinesAreToldApart() {
         listOf("http://192.168.0.1", "https://10.0.0.4:8443/x", "http://172.20.1.1", "http://nas.local", "http://servidor:80", "http://127.0.0.1:9").forEach { assertTrue(it, Address.isPrivate(it)) }
         listOf("https://172.32.0.1", "https://banco.com.br", "https://10.evil.com", "http://192.168.0.1.evil.com").forEach { assertFalse(it, Address.isPrivate(it)) }

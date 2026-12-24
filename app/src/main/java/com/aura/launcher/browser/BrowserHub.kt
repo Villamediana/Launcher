@@ -309,6 +309,23 @@ class BrowserHub(private val app: Context, private val scope: CoroutineScope) {
 
     // ---------------------------------------------------------- assistant --
 
+    /**
+     * The tab for the assistant to go to [url] in: the one where that site is
+     * already open, the person's included. Another site never takes a tab of
+     * theirs away: it goes in one of the assistant's own, new if there is none.
+     */
+    fun tabFor(url: String): Tab {
+        val site = Address.site(url)
+        val there = tabs.filter { Address.isWeb(it.url) && Address.site(it.url) == site }
+        return driven?.takeIf { it in there }
+            ?: there.maxWithOrNull(compareBy({ Address.plain(it.url) == Address.plain(url) }, { it === current }, { it.usedAt }))
+            ?: listOfNotNull(driven, current).plus(tabs).firstOrNull { it.lent || it === current && it.blank }
+            ?: lend()
+    }
+
+    /** A new tab of the assistant's own. */
+    fun lend(): Tab = open().also { it.lent = true }
+
     /** The assistant takes hold of [tab]. It is on its feet, laid out, and running, whoever is looking. */
     fun drive(tab: Tab): WebView {
         val view = wake(tab)

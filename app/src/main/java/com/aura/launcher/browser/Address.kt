@@ -31,6 +31,16 @@ object Address {
     fun host(url: String): String =
         runCatching { URI(url.substringBefore('#').substringBefore('?')).host }.getOrNull()?.removePrefix("www.") ?: url.take(60)
 
+    /**
+     * What makes two addresses the same site: the machine and its port (two
+     * systems on one server are two sites), whether it is the phone's version
+     * or not.
+     */
+    fun site(url: String): String = runCatching {
+        val u = URI(url.substringBefore('#').substringBefore('?'))
+        u.host.lowercase().removePrefix("www.").removePrefix("m.") + if (u.port in setOf(-1, 80, 443)) "" else ":${u.port}"
+    }.getOrDefault(host(url))
+
     /** The address without what changes from visit to visit. */
     fun plain(url: String): String = url.substringBefore('#').substringBefore('?').trimEnd('/')
 

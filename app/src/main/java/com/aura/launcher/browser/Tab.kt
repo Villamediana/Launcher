@@ -67,7 +67,7 @@ class Tab(val id: Long, url: String, title: String = "", desktop: Boolean = fals
     val blank: Boolean get() = url.isEmpty() && opener == null
     val name: String get() = title.ifBlank { if (url.isEmpty()) "" else Address.host(url) }
 
-    /** Opened by the assistant for itself: it may take it somewhere else later. The person's own tabs it leaves where they are. */
+    /** Opened by the assistant for itself: it may take it to another site later. The person's own tabs it uses only for the site they are on. */
     internal var lent = false
 
     fun saved() = SavedTab(id, url, title, desktop)
